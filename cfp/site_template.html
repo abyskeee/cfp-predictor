@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CFP Title Odds</title>
-<meta name="description" content="A results page for a 2026-27 College Football Playoff prediction model. It shows each team's simulated chance to win the title, a bracket with the odds of advancing in every game, a filterable list of every possible matchup with each side's win chance, seed versus team strength, and how accurate the model has been on past games. Turf-green header, ruled tables and bar charts; switch between an Elo model and a logistic regression. Includes a what-if tool to put any FBS team into a playoff spot and re-simulate. Also called a playoff bracket forecast or title odds tracker.">
+<meta name="description" content="A results page for a 2026-27 College Football Playoff prediction model. It shows each team's simulated chance to win the title, a bracket with the odds of advancing in every game, a filterable list of every possible matchup with each side's win chance, seed versus team strength, and how accurate the model has been on past games. Turf-green header, ruled tables and bar charts; switch between an Elo model and a logistic regression. Includes an upset tracker and a what-if tool to put any FBS team into a playoff spot and re-simulate. Also called a playoff bracket forecast or title odds tracker.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
@@ -140,6 +140,17 @@ input:focus-visible,.btn:focus-visible,.wirm:focus-visible,.wireset:focus-visibl
 #wiresult table{font-size:14px;margin-top:6px}
 #wiresult th,#wiresult td{padding:4px 6px}
 @media(max-width:600px){.wirow{grid-template-columns:minmax(0,1fr) 44px}.wirow label:nth-child(2){grid-column:1/2}.wirow .wirm{grid-row:1/3;grid-column:2}}
+.up th,.up td{text-align:right}
+.up .l{text-align:left}
+.tag{display:inline-block;font-size:12px;font-weight:600;border-radius:4px;padding:1px 6px;margin-left:6px;border:1px solid currentColor;white-space:nowrap}
+.tag.seed{color:var(--g)}
+.tag.model{color:var(--warnk)}
+.wl2{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:8px 0;border-bottom:1px solid var(--rule);align-items:baseline}
+.wl2 .u{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.wl2 small{grid-column:1/3}
+.bigfig{font:700 clamp(30px,4vw,40px)/1 "Barlow Condensed",sans-serif;display:block;margin:4px 0 2px}
+.upbar{display:inline-block;width:60px;height:6px;background:color-mix(in srgb,var(--o) 25%,transparent);border-radius:3px;overflow:hidden;vertical-align:middle;margin-left:8px}
+.upbar i{display:block;height:100%;background:var(--o)}
 details{margin-top:18px}
 summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 #tip{position:fixed;z-index:9;pointer-events:none;background:var(--card);color:var(--ink);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.18);display:none;min-width:15em}
@@ -206,7 +217,26 @@ code{font-size:14px;overflow-wrap:anywhere}
  </div>
 </section>
 
-<section class="band alt" id="matchups">
+<section class="band alt" id="upsets">
+ <div class="wrap">
+  <h2>Upset tracker</h2>
+  <p class="mute">A <b>seed upset</b> is a win by the worse seed. A <b>model upset</b> is a win by the team the model gave less than a 50% chance before kickoff.</p>
+  <div class="grid2">
+   <div>
+    <h3>Playoff upsets so far</h3>
+    <div id="upplayed"></div>
+    <h3 style="margin-top:24px">Upset watch</h3>
+    <div id="upwatch"></div>
+   </div>
+   <aside><div class="note" id="upfigs"></div></aside>
+  </div>
+  <h3 style="margin-top:32px" id="upseasonh">Biggest upsets of the season</h3>
+  <p class="mute" id="upseasonsub"></p>
+  <div class="scroll"><table class="up" id="upseason"></table></div>
+ </div>
+</section>
+
+<section class="band" id="matchups">
  <div class="wrap">
   <h2>Every possible matchup</h2>
   <p class="mute" id="mxsub"></p>
@@ -218,7 +248,7 @@ code{font-size:14px;overflow-wrap:anywhere}
  </div>
 </section>
 
-<section class="band" id="seeding">
+<section class="band alt" id="seeding">
  <div class="wrap grid2">
   <div>
    <h2>Seed vs. strength</h2>
@@ -230,7 +260,7 @@ code{font-size:14px;overflow-wrap:anywhere}
  </div>
 </section>
 
-<section class="band alt" id="rounds">
+<section class="band" id="rounds">
  <div class="wrap">
   <h2>Every round, both models</h2>
   <p class="mute">Chance to reach each round. Where the two models disagree, treat the gap as part of the uncertainty.</p>
@@ -238,7 +268,7 @@ code{font-size:14px;overflow-wrap:anywhere}
  </div>
 </section>
 
-<section class="band" id="record">
+<section class="band alt" id="record">
  <div class="wrap grid2">
   <div>
    <h2 id="rech">How often the model picks the winner</h2>
@@ -250,7 +280,7 @@ code{font-size:14px;overflow-wrap:anywhere}
  </div>
 </section>
 
-<footer class="band alt">
+<footer class="band">
  <div class="wrap">
   <p id="meta"></p>
   <ul>
@@ -326,11 +356,21 @@ if (!D) {
 
   function renderHead() {
     const rows = oddsFor(model).sort((a, b) => b.p_win_title - a.p_win_title);
-    const fav = rows[0], next = rows.slice(1, 3);
-    const oneIn = Math.max(2, Math.round(1 / fav.p_win_title));
-    $("h1").textContent = `${fav.team} wins about 1 in ${oneIn} simulated playoffs`;
-    $("lede").textContent = `${fav.team} is the favourite at ${pct(fav.p_win_title)} (${NAMES[model] || model}). Next: ${next.map(r => `${r.team} ${pct(r.p_win_title)}`).join(", ")}. ` +
-      `The rest of the field wins ${pct(1 - fav.p_win_title)} of the time.`;
+    const fav = rows[0], next = rows.slice(1, 3).filter(r => r.p_win_title > 0);
+    const finalId = (V.games.find(g => g.round === "championship") || {}).game_id;
+    const champ = locked[finalId], alive = rows.filter(r => r.p_win_title > 0).length;
+    if (champ) {
+      const d = (V.detail || {})[finalId] || {};
+      $("h1").textContent = `${champ} won the national championship`;
+      $("lede").textContent = d.score ? `${champ} beat ${d.loser} ${d.score} in the final.` : `${champ} won the final.`;
+    } else {
+      const p = fav.p_win_title;
+      $("h1").textContent = p >= 0.45 ? `${fav.team} wins ${Math.round(p * 10)} of every 10 simulated playoffs`
+        : `${fav.team} wins about 1 in ${Math.max(2, Math.round(1 / p))} simulated playoffs`;
+      $("lede").textContent = `${fav.team} is the favourite at ${pct(p)} (${NAMES[model] || model}).` +
+        (next.length ? ` Next: ${next.map(r => `${r.team} ${pct(r.p_win_title)}`).join(", ")}.` : "") +
+        (Object.keys(locked).length ? ` ${alive} team${alive === 1 ? "" : "s"} still alive.` : ` The rest of the field wins ${pct(1 - p)} of the time.`);
+    }
     const top4 = rows.filter(r => r.seed <= 4).reduce((a, r) => a + r.p_win_title, 0);
     const mis = V.ratings.map(r => ({...r, gap: r.seed - r.elo_rank})).sort((a, b) => b.gap - a.gap)[0];
     const figs = [
@@ -388,12 +428,14 @@ if (!D) {
     const avg = f => { const s = rows.filter(f); return s.reduce((a, r) => a + r.p_win_title, 0) / s.length; };
     $("seednote").innerHTML = `<h3>What a top-4 seed is worth</h3>` +
       `<p>Seeds 1–4 skip the first round, so they need 3 wins instead of 4. If all 12 teams were equal, that alone would double the title chance: 12.5% against 6.25%.</p>` +
-      `<p>In this run seeds 1–4 average <b>${pct(avg(r => r.seed <= 4))}</b> each and seeds 5–12 average <b>${pct(avg(r => r.seed > 4))}</b>. The rest of the gap is strength: top seeds are mostly the strongest teams too.</p>`;
+      (Object.keys(locked).length
+        ? `<p>Games have now been played, so the title odds on this page reflect results rather than seeding.</p>`
+        : `<p>In this run seeds 1–4 average <b>${pct(avg(r => r.seed <= 4))}</b> each and seeds 5–12 average <b>${pct(avg(r => r.seed > 4))}</b>. The rest of the gap is strength: top seeds are mostly the strongest teams too.</p>`);
   }
 
   function entrantRows(g, slot, by) {
     const here = HERE_COL[g.round], win = WIN_COL[g.round];
-    const list = feeding(slot).map(s => by[s]).filter(Boolean).sort((a, b) => b[win] - a[win]);
+    const list = feeding(slot).map(s => by[s]).filter(r => r && (!here || r[here] > 0)).sort((a, b) => b[win] - a[win]);
     const shown = list.slice(0, 3), rest = list.slice(3);
     const done = locked[g.game_id];
     let html = shown.map(r => {
@@ -427,8 +469,9 @@ if (!D) {
       const gs = V.games.filter(g => g.round === rd).sort((a, b) => (order[a.game_id] ?? 0) - (order[b.game_id] ?? 0));
       let extra = "";
       if (rd === "championship") {
-        const champs = oddsFor(model).sort((a, b) => b.p_win_title - a.p_win_title).slice(0, 4);
-        extra = `<article class="gm champ"><header><b>National champion</b>Top four chances</header><div class="side">` +
+        const champs = oddsFor(model).filter(r => r.p_win_title > 0).sort((a, b) => b.p_win_title - a.p_win_title).slice(0, 4);
+        const decided = champs.length === 1 && champs[0].p_win_title >= 0.9995;
+        extra = `<article class="gm champ"><header><b>National champion</b>${decided ? "Decided" : `Top ${champs.length} chances`}</header><div class="side">` +
           champs.map(r => `<div class="ent"><span class="s">${r.seed}</span><span class="n">${esc(r.team)}</span><span class="w">${pct(r.p_win_title)}</span><span class="mb"><i style="width:${(r.p_win_title * 100).toFixed(1)}%"></i></span></div>`).join("") + `</div></article>`;
       }
       return `<div class="col"><h3>${ROUND_NAMES[rd]}</h3><div class="cards">${gs.map(card).join("")}${extra}</div></div>`;
@@ -478,6 +521,62 @@ if (!D) {
     $("mxtab").innerHTML = head + `<tbody>${body || `<tr><td colspan="5" class="l mute">No matchups for this game and team.</td></tr>`}</tbody>`;
   }
 
+  function renderUpsets() {
+    const seedOf = Object.fromEntries(V.seeds.map(s => [s.team, s.seed]));
+    const name = id => { const g = games[id]; return g ? (g.bowl || `First round, ${fmtDate(g.date_et)}`) : id; };
+    const order = id => gameOrder[id] ?? 0;
+    // 1. finished playoff games
+    const played = Object.entries(locked).sort((a, b) => order(a[0]) - order(b[0]));
+    if (!played.length) {
+      const first = [...V.games].filter(g => g.round === "first_round").sort((a, b) => (a.date_et + a.kickoff_et).localeCompare(b.date_et + b.kickoff_et))[0];
+      const sd = first ? [first.slot_a, first.slot_b].map(sl => seedInfo[Number(sl.split(":")[1])]?.team) : [];
+      $("upplayed").innerHTML = `<p class="mute">No playoff games played yet.${first ? ` First up: ${esc(sd[1])} at ${esc(sd[0])}, ${esc(fmtDate(first.date_et))}.` : ""}</p>`;
+    } else {
+      $("upplayed").innerHTML = `<div class="scroll"><table class="up"><thead><tr><th class="l">Game</th><th class="l">Result</th><th>Winner's chance before kickoff</th></tr></thead><tbody>` +
+        played.map(([id, winner]) => {
+          const d = (V.detail || {})[id] || {};
+          const pr = V.matchups.find(r => r.model === model && r.game_id === id && r.p_meet > 0.999);
+          const loser = d.loser || (pr ? (pr.team_a === winner ? pr.team_b : pr.team_a) : null);
+          const ch = (d.pregame_winner_chance || {})[model];
+          const seedUp = loser && seedOf[winner] > seedOf[loser], modelUp = ch != null && ch < 0.5;
+          const res = `${seedOf[winner] ?? ""} ${esc(winner)}${d.score ? ` ${esc(d.score)}` : " won"}${loser ? ` over ${seedOf[loser] ?? ""} ${esc(loser)}` : ""}`;
+          return `<tr><td class="l">${esc(name(id))}</td><td class="l">${res}${seedUp ? `<span class="tag seed">Seed upset</span>` : ""}${modelUp ? `<span class="tag model">Model upset</span>` : ""}</td>` +
+            `<td>${ch == null ? "–" : pct(ch)}</td></tr>`;
+        }).join("") + `</tbody></table></div>` +
+        (played.some(([id]) => !((V.detail || {})[id] || {}).pregame_winner_chance) ? `<p class="mute" style="font-size:14px">– means the result was entered by hand, so no pregame chance was recorded.</p>` : "");
+    }
+    // 2. upcoming games with a known matchup, plus expected upsets
+    const pairs = V.matchups.filter(r => r.model === model && !(r.game_id in locked));
+    const byGame = {};
+    pairs.forEach(r => { (byGame[r.game_id] = byGame[r.game_id] || []).push(r); });
+    const worseWins = r => r.seed_a > r.seed_b ? r.p_a_wins : r.p_b_wins;
+    const known = Object.entries(byGame).filter(([, rs]) => rs.length === 1 && rs[0].p_meet > 0.999).sort((a, b) => order(a[0]) - order(b[0]));
+    $("upwatch").innerHTML = known.length ? known.map(([id, [r]]) => {
+      const aFav = r.p_a_wins >= r.p_b_wins, dog = aFav ? r.team_b : r.team_a, dogSeed = aFav ? r.seed_b : r.seed_a, dogP = aFav ? r.p_b_wins : r.p_a_wins;
+      const flipped = (aFav ? r.seed_a : r.seed_b) > (aFav ? r.seed_b : r.seed_a);
+      return `<div class="wl2"><span>${esc(name(id))}: underdog <b>${dogSeed} ${esc(dog)}</b></span><span class="u">${pct(dogP)}<span class="upbar"><i style="width:${(dogP * 100).toFixed(1)}%"></i></span></span>` +
+        (flipped ? `<small class="mute">The model favours the worse seed here, so a seed upset is the likelier result.</small>` : "") + `</div>`;
+    }).join("") : `<p class="mute">No upcoming games with a set matchup.</p>`;
+    const left = Object.keys(byGame).length;
+    const expected = pairs.reduce((a, r) => a + r.p_meet * worseWins(r), 0);
+    const r1 = Object.entries(byGame).filter(([id]) => games[id]?.round === "first_round").map(([, rs]) => rs[0]);
+    const anyR1 = r1.length ? 1 - r1.reduce((a, r) => a * (1 - worseWins(r)), 1) : null;
+    $("upfigs").innerHTML = `<h3>Upsets to expect</h3>` +
+      (left ? `<p><span class="bigfig">${expected.toFixed(1)}</span>seed upsets expected in the ${Object.keys(locked).length ? "rest of the " : ""}playoff (${esc(NAMES[model] || model)}), from ${left} game${left === 1 ? "" : "s"} left.</p>` : `<p>The playoff is over.</p>`) +
+      (anyR1 != null ? `<p><span class="bigfig">${pct(anyR1)}</span>chance of at least one first-round seed upset.</p>` : "") +
+      `<p class="mute">Seeds and strength don't always line up, so some seed upsets are more likely than not.</p>`;
+    // 3. the regular season's biggest upsets
+    const U = D.season_upsets || {};
+    if (!U.games || !U.games.length) { $("upseasonh").hidden = true; $("upseasonsub").textContent = ""; $("upseason").innerHTML = ""; return; }
+    $("upseasonh").textContent = `Biggest upsets of the ${U.season} season`;
+    const dogs = U.underdog_wins[model];
+    $("upseasonsub").textContent = `The model's underdog won ${dogs} of ${U.n_games} ${U.season} games (${pct(dogs / U.n_games)}), about 1 in ${Math.round(U.n_games / dogs)}. ` +
+      `Odds are from before each game, without knowing its result.`;
+    const list = [...U.games].sort((a, b) => a.chance[model] - b.chance[model]).slice(0, 10);
+    $("upseason").innerHTML = `<thead><tr><th class="l">Date</th><th class="l">Winner</th><th class="l">Loser</th><th>Score</th><th>Winner's chance</th></tr></thead><tbody>` +
+      list.map(g => `<tr><td class="l">${esc(fmtDate(g.date))}</td><td class="l">${esc(g.winner)}${g.winner_home ? "" : ` <small class="mute">(away)</small>`}</td><td class="l">${esc(g.loser)}</td><td>${esc(g.score)}</td><td>${pct(g.chance[model])}</td></tr>`).join("") + `</tbody>`;
+  }
+
   function renderSeeding() {
     const by = bySeed(model);
     const x = n => ((n - 1) / 11 * 100).toFixed(2) + "%";
@@ -492,7 +591,8 @@ if (!D) {
     }).join("");
     const big = rows.filter(r => Math.abs(r.seed - r.elo_rank) >= 4);
     const lines = big.map(r => {
-      const peers = rows.filter(p => p.seed <= 4 && Math.abs(p.elo_now - r.elo_now) <= 30 && p.team !== r.team);
+      const peers = rows.filter(p => p.seed <= 4 && Math.abs(p.elo_now - r.elo_now) <= 30 && p.team !== r.team &&
+        (by[p.seed]?.p_win_title ?? 0) > 1.5 * (by[r.seed]?.p_win_title ?? 0) && !Object.keys(locked).length);
       const peerTxt = peers.length ? ` Top seeds of similar strength (${peers.map(p => `${esc(p.team)} ${pct(by[p.seed]?.p_win_title)}`).join(", ")}) have far better title odds, because they skip a round.` : "";
       return `<p><b>${esc(r.team)}</b> is the ${ord(r.seed)} seed but rates ${ord(r.elo_rank)} strongest, with a ${pct(by[r.seed]?.p_win_title)} title chance.${peerTxt}</p>`;
     });
@@ -550,7 +650,7 @@ if (!D) {
   }
 
   function renderAll() {
-    renderBanner(); fillFilters(); renderToggle(); renderHead(); renderOdds(); renderNotes(); renderBracket(); renderMatchups(); renderSeeding(); renderTable(); renderRecord(); renderMeta();
+    renderBanner(); fillFilters(); renderToggle(); renderHead(); renderOdds(); renderNotes(); renderBracket(); renderUpsets(); renderMatchups(); renderSeeding(); renderTable(); renderRecord(); renderMeta();
   }
 
   $("seg").addEventListener("click", e => {

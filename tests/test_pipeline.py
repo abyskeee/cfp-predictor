@@ -264,3 +264,16 @@ def test_team_that_moves_up_to_fbs_uses_fbs_defaults():
     st.get_elo("Riser", None, 2023, 0.3)           # missing classification keeps the last known one
     assert st.team_class["Riser"] == "fbs"
     assert st.rolling("Riser") == (28.0, 28.0)     # FBS defaults with no games yet
+
+
+def test_pregame_odds_for_finished_playoff_games(games):
+    from cfp.cli import add_pregame_odds
+    feats, _ = build_features(games, **PARAMS)
+    g = feats.iloc[-1]  # the last game: plenty of earlier games to fit on
+    winner = g["home_team"] if g["home_win"] else g["away_team"]
+    detail = {"FINAL": {"winner": winner, "cfbd_game_id": g["game_id"]}, "R1_8v9": {"winner": "BYU"}}
+    add_pregame_odds(detail, feats.assign(season=config.DEV_SEASONS[0]), {"elo": 1.0, "logreg": 1.0})
+    ch = detail["FINAL"]["pregame_winner_chance"]
+    want_elo = g["elo_prob_home"] if g["home_win"] else 1 - g["elo_prob_home"]
+    assert abs(ch["elo"] - want_elo) < 1e-4 and 0 < ch["logreg"] < 1
+    assert "pregame_winner_chance" not in detail["R1_8v9"]  # hand-entered: nothing to look up

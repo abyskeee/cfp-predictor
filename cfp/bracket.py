@@ -153,7 +153,8 @@ def results_from_cfbd(seeds, games, cfbd_games, window_days=2):
             continue
         win, lose = (m["home_team"], m["away_team"]) if hp > ap else (m["away_team"], m["home_team"])
         found[g["game_id"]] = {"winner": win, "loser": lose, "score": f"{max(hp, ap)}-{min(hp, ap)}",
-                               "date": f"{m['kickoff_utc'] - pd.Timedelta(hours=5):%Y-%m-%d}"}
+                               "date": f"{m['kickoff_utc'] - pd.Timedelta(hours=5):%Y-%m-%d}",
+                               "cfbd_game_id": int(m["game_id"]) if pd.notna(m.get("game_id")) else None}
     return found, notes
 
 

@@ -69,7 +69,40 @@ def site_data(out_dir, fixtures=False, backtest_dir=None):
         "calibration": _records(b("postseason_calibration.csv")),
         "comparison": _records(f("comparison.csv")),
         "model_inputs": _json(f("model_inputs.json")),
+        "season_upsets": season_upsets(b("backtest_predictions.csv")),
     }
+
+
+def season_upsets(path, season=config.CURRENT_SEASON, top=10):
+    """The current season's biggest upsets by each model's pregame odds, plus how often the underdog won.
+
+    These are the backtest's out-of-sample predictions: the logistic regression for a
+    season is trained only on earlier seasons, and Elo uses only games before kickoff.
+    """
+    if not path.exists():
+        return {}
+    p = pd.read_csv(path)
+    p = p[p["season"] == season]
+    if p.empty:
+        return {}
+    out = {"season": season, "n_games": int(len(p)), "underdog_wins": {}, "games": []}
+    keep = set()
+    for name, col in {"elo": "elo_prob_home", "logreg": "logreg_prob_home"}.items():
+        win_p = p[col].where(p["home_win"] == 1, 1 - p[col])
+        p = p.assign(**{f"w_{name}": win_p})
+        out["underdog_wins"][name] = int((win_p < 0.5).sum())
+        keep |= set(p.nsmallest(top, f"w_{name}").index)
+    for _, r in p.loc[sorted(keep)].iterrows():
+        home_won = r["home_win"] == 1
+        out["games"].append({
+            "date": str(pd.Timestamp(r["kickoff_utc"]).tz_convert("America/New_York").date()),
+            "winner": r["home_team"] if home_won else r["away_team"],
+            "loser": r["away_team"] if home_won else r["home_team"],
+            "score": f"{max(r['home_points'], r['away_points'])}-{min(r['home_points'], r['away_points'])}",
+            "winner_home": bool(home_won),
+            "chance": {"elo": round(float(r["w_elo"]), 4), "logreg": round(float(r["w_logreg"]), 4)},
+        })
+    return out
 
 
 def build_site(out_dir, fixtures=False, backtest_dir=None):

@@ -24,7 +24,7 @@ from cfp.cfbd import CFBDClient, load_api_key
 from cfp.data import attach_locations, coverage_report, fetch_real_data, usable_games
 from cfp.features import build_features
 from cfp.fixtures import FIXTURE_LABEL, make_fixture_data
-from cfp.models import make_logreg, tune_elo
+from cfp.models import make_logreg, shrink_prob, tune_elo
 from cfp.scenario import apply_swaps, keep_results, parse_swaps, season_record
 from cfp.scenario import slug as scenario_slug
 from cfp.site import build_site
@@ -183,6 +183,27 @@ def ordinal(n):
     return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
+def add_pregame_odds(detail, feats, shrink):
+    """For finished playoff games found in CFBD, the winner's chance before kickoff.
+
+    Elo's pregame probability is stored with each game. The logistic regression is
+    refit on games before that kickoff only, so the game's own result can't leak in.
+    """
+    by_id = feats.set_index("game_id")
+    for d in detail.values():
+        gid = d.get("cfbd_game_id")
+        if gid is None or gid not in by_id.index:
+            continue
+        row = by_id.loc[gid]
+        before = feats[(feats["kickoff_utc"] < row["kickoff_utc"]) & (feats["season"] >= config.DEV_SEASONS[0])]
+        lr = make_logreg().fit(before[config.FEATURES], before["home_win"])
+        p_home = {"elo": float(row["elo_prob_home"]),
+                  "logreg": float(lr.predict_proba(row[config.FEATURES].to_frame().T.astype(float))[:, 1][0])}
+        home_won = d["winner"] == row["home_team"]
+        d["pregame_winner_chance"] = {k: round(float(shrink_prob(p if home_won else 1 - p, shrink[k])), 4)
+                                      for k, p in p_home.items()}
+
+
 def combine_results(manual, auto, notes):
     """Merge finished playoff games: CFBD's results, overridden by anything in results.csv."""
     for note in notes:
@@ -255,6 +276,7 @@ def cmd_simulate(run, prepared=None, info=None):
 
     results, results_detail = combine_results(load_results(), *results_from_cfbd(base_seeds, base_games, games))
     base_results = results
+    add_pregame_odds(results_detail, feats, shrink)
     if scenario:
         results, dropped = keep_results(results, bracket_games, set(scenario["changed_seeds"]))
         results_detail = {g: d for g, d in results_detail.items() if g in results}
