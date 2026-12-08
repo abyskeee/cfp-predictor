@@ -252,3 +252,15 @@ def test_browser_model_inputs_reproduce_the_python_model(games):
                 p = 1 / (1 + math.exp(-z))
             p = 1 / (1 + math.exp(-mi["shrink"][kind] * math.log(p / (1 - p))))
             assert abs(p - want) < 1e-4, (kind, a, b, p, want)
+
+
+def test_team_that_moves_up_to_fbs_uses_fbs_defaults():
+    from cfp.features import TeamState
+    st = TeamState()
+    st.get_elo("Riser", "fcs", 2020, 0.3)
+    assert st.team_class["Riser"] == "other"
+    st.get_elo("Riser", "fbs", 2023, 0.3)          # moved up
+    assert st.team_class["Riser"] == "fbs"
+    st.get_elo("Riser", None, 2023, 0.3)           # missing classification keeps the last known one
+    assert st.team_class["Riser"] == "fbs"
+    assert st.rolling("Riser") == (28.0, 28.0)     # FBS defaults with no games yet

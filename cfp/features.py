@@ -46,8 +46,11 @@ class TeamState:
     team_class: dict = field(default_factory=dict)
 
     def get_elo(self, team, classification, season, regress):
-        key = _class_key(classification)
-        self.team_class.setdefault(team, key)
+        # Use the division listed for this game, so a team that moved up from FCS counts
+        # as FBS from then on; if a game lists none, keep the team's last known division.
+        known = classification is not None and not (isinstance(classification, float) and math.isnan(classification))
+        key = _class_key(classification) if known else self.team_class.get(team, "other")
+        self.team_class[team] = key
         mean = config.ELO_MEAN if key == "fbs" else config.ELO_NEW_NON_FBS
         if team not in self.elo:
             self.elo[team] = mean
