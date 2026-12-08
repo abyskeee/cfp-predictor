@@ -68,6 +68,12 @@ python -m cfp all --refresh   # force a fresh download right now
 
 ## Web page
 
+**Live site: https://abyskeee.github.io/cfp-predictor/** — rebuilt by GitHub Actions
+(`.github/workflows/update-site.yml`) every 6 hours, on every push to `main`, and on demand
+from the repository's Actions tab ("Run workflow"). Each run tests the code first and publishes nothing if a test fails.
+The API key lives in the repository secret `CFBD_API_KEY`; CFBD downloads are cached between runs.
+
+
 Every `simulate` or `all` run also writes `outputs/real/site/index.html`, a one-file page with the title odds,
 the bracket with each team's chance to win every game, seed vs. strength, the postseason caution and the backtest record.
 Open it in a browser, or host it anywhere (it holds only finished results, never your API key).
