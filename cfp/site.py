@@ -59,7 +59,7 @@ def site_data(out_dir, fixtures=False, backtest_dir=None):
         "run": _json(f("simulation_info.json")),
         "backtest": _json(b("model_choice.json")),
         "seeds": seeds[["seed", "team", "record", "bid"]].to_dict("records"),
-        "games": games.drop(columns=["venue_lat", "venue_lon"]).to_dict("records"),
+        "games": games.to_dict("records"),
         "odds": odds,
         "first_round": _records(f("first_round_probabilities.csv")),
         "matchups": _records(f("matchups.csv")),
@@ -68,6 +68,7 @@ def site_data(out_dir, fixtures=False, backtest_dir=None):
         "by_season": _records(b("backtest_by_season.csv")),
         "calibration": _records(b("postseason_calibration.csv")),
         "comparison": _records(f("comparison.csv")),
+        "model_inputs": _json(f("model_inputs.json")),
     }
 
 

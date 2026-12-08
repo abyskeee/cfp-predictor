@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CFP Title Odds</title>
-<meta name="description" content="A results page for a 2026-27 College Football Playoff prediction model. It shows each team's simulated chance to win the title, a bracket with the odds of advancing in every game, a filterable list of every possible matchup with each side's win chance, seed versus team strength, and how accurate the model has been on past games. Turf-green header, ruled tables and bar charts; switch between an Elo model and a logistic regression. Also called a playoff bracket forecast or title odds tracker.">
+<meta name="description" content="A results page for a 2026-27 College Football Playoff prediction model. It shows each team's simulated chance to win the title, a bracket with the odds of advancing in every game, a filterable list of every possible matchup with each side's win chance, seed versus team strength, and how accurate the model has been on past games. Turf-green header, ruled tables and bar charts; switch between an Elo model and a logistic regression. Includes a what-if tool to put any FBS team into a playoff spot and re-simulate. Also called a playoff bracket forecast or title odds tracker.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
@@ -124,6 +124,22 @@ select:focus-visible,.mxlink:focus-visible{outline:3px solid var(--g);outline-of
 .mx .meet i b{display:block;height:100%;background:var(--g)}
 .mxlink{font:600 13px Barlow,sans-serif;color:var(--g);background:none;border:0;padding:8px 0 0;min-height:32px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .champ .mxlink{color:#fff}
+.wirow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 44px;gap:10px;align-items:end;margin-bottom:10px}
+.wirow label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
+.wirow select,.wirow input{width:100%;min-width:0}
+input{font:16px Barlow,sans-serif;color:var(--ink);background:var(--card);border:1px solid color-mix(in srgb,var(--ink) 30%,transparent);border-radius:8px;min-height:44px;padding:0 10px}
+input:focus-visible,.btn:focus-visible,.wirm:focus-visible,.wireset:focus-visible{outline:3px solid var(--g);outline-offset:2px}
+.wirm{min-height:44px;border:1px solid var(--rule);background:var(--card);color:var(--mute);border-radius:8px;font-size:20px;cursor:pointer}
+.wibtns{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+.btn{font:600 16px Barlow,sans-serif;min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--g);background:var(--g);color:light-dark(#fff,#0c1711);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--g)}
+.btn:disabled{opacity:.6;cursor:progress}
+#wistatus{min-height:1.5em;margin-top:10px}
+#wistatus.err{color:var(--warnk);font-weight:600}
+.wireset{font:600 15px Barlow,sans-serif;margin-left:10px;min-height:36px;padding:0 12px;border-radius:6px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer}
+#wiresult table{font-size:14px;margin-top:6px}
+#wiresult th,#wiresult td{padding:4px 6px}
+@media(max-width:600px){.wirow{grid-template-columns:minmax(0,1fr) 44px}.wirow label:nth-child(2){grid-column:1/2}.wirow .wirm{grid-row:1/3;grid-column:2}}
 details{margin-top:18px}
 summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 #tip{position:fixed;z-index:9;pointer-events:none;background:var(--card);color:var(--ink);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.18);display:none;min-width:15em}
@@ -168,7 +184,21 @@ code{font-size:14px;overflow-wrap:anywhere}
  </div>
 </section>
 
-<section class="band alt" id="bracket">
+<section class="band alt" id="whatif" hidden>
+ <div class="wrap grid2">
+  <div>
+   <h2>What if a different team were in?</h2>
+   <p class="mute">Put any FBS team into a playoff spot, or pick a playoff team to make two teams trade seeds. The whole page then switches to the what-if bracket. A new 5–8 seed hosts its first-round game at its own stadium.</p>
+   <div id="wirows"></div>
+   <div class="wibtns"><button type="button" class="btn" id="wigo">Run what-if</button><button type="button" class="btn ghost" id="wiadd">Add another swap</button><button type="button" class="btn ghost" id="wiback" hidden>Back to real bracket</button></div>
+   <p id="wistatus" role="status"></p>
+  </div>
+  <aside><div class="note" id="wiresult"><h3>How it works</h3><p>Your browser plays out the real bracket and your what-if bracket the same number of times as the main simulation, with the same random numbers, so the difference between them comes from the swap, not luck.</p><p class="mute">It uses the same two models, with each team's current rating, recent scoring and campus location.</p></div></aside>
+ </div>
+</section>
+<datalist id="fbsteams"></datalist>
+
+<section class="band" id="bracket">
  <div class="wrap">
   <h2>The bracket, game by game</h2>
   <p class="mute">Each game lists who could be there and each team's chance to win it. In every game the chances add up to 100%.</p>
@@ -176,7 +206,7 @@ code{font-size:14px;overflow-wrap:anywhere}
  </div>
 </section>
 
-<section class="band" id="matchups">
+<section class="band alt" id="matchups">
  <div class="wrap">
   <h2>Every possible matchup</h2>
   <p class="mute" id="mxsub"></p>
@@ -188,7 +218,7 @@ code{font-size:14px;overflow-wrap:anywhere}
  </div>
 </section>
 
-<section class="band alt" id="seeding">
+<section class="band" id="seeding">
  <div class="wrap grid2">
   <div>
    <h2>Seed vs. strength</h2>
@@ -200,7 +230,7 @@ code{font-size:14px;overflow-wrap:anywhere}
  </div>
 </section>
 
-<section class="band" id="rounds">
+<section class="band alt" id="rounds">
  <div class="wrap">
   <h2>Every round, both models</h2>
   <p class="mute">Chance to reach each round. Where the two models disagree, treat the gap as part of the uncertainty.</p>
@@ -208,7 +238,7 @@ code{font-size:14px;overflow-wrap:anywhere}
  </div>
 </section>
 
-<section class="band alt" id="record">
+<section class="band" id="record">
  <div class="wrap grid2">
   <div>
    <h2 id="rech">How often the model picks the winner</h2>
@@ -220,7 +250,7 @@ code{font-size:14px;overflow-wrap:anywhere}
  </div>
 </section>
 
-<footer class="band">
+<footer class="band alt">
  <div class="wrap">
   <p id="meta"></p>
   <ul>
@@ -257,20 +287,31 @@ if (!D) {
   try { const saved = localStorage.getItem("cfp-model"); if (models.includes(saved)) model = saved; } catch (e) {}
   if (!models.includes(model)) model = models[0];
 
-  const seedInfo = Object.fromEntries(D.seeds.map(s => [s.seed, s]));
-  const rating = Object.fromEntries(D.ratings.map(r => [r.seed, r]));
-  const oddsFor = m => D.odds.filter(r => r.model === m);
+  // V is what the page currently shows: the real bracket, or a what-if run in the browser.
+  let V, seedInfo, rating, games, locked;
+  function setView(v) {
+    V = v;
+    seedInfo = Object.fromEntries(V.seeds.map(s => [s.seed, s]));
+    rating = Object.fromEntries(V.ratings.map(r => [r.seed, r]));
+    games = Object.fromEntries(V.games.map(g => [g.game_id, g]));
+    locked = V.locked || {};
+  }
+  const REAL = {seeds: D.seeds, games: D.games, odds: D.odds, matchups: D.matchups || [], ratings: D.ratings,
+    locked: run.results_locked || {}, detail: run.results_detail || {}, comparison: D.comparison || [],
+    scenario: run.scenario || null, sims: run.sims, live: false};
+  setView(REAL);
+  const oddsFor = m => V.odds.filter(r => r.model === m);
   const bySeed = m => Object.fromEntries(oddsFor(m).map(r => [r.seed, r]));
-  const games = Object.fromEntries(D.games.map(g => [g.game_id, g]));
-  const locked = run.results_locked || {};
   const other = () => models.find(m => m !== model);
 
   if (D.fixtures) $("fx").hidden = false;
-  if (run.scenario) {
-    $("wi").hidden = false;
-    $("wi").textContent = `What-if bracket: ${run.scenario.description.join("; ")}. Not the real bracket. Changes are shown against the real one.`;
+  function renderBanner() {
+    const sc = V.scenario;
+    $("wi").hidden = !sc;
+    if (sc) $("wi").innerHTML = `What-if bracket: ${esc(sc.description.join("; "))}. Not the real bracket; changes are shown against it.` +
+      (V.live ? `<button type="button" class="wireset" data-reset="1">Back to real bracket</button>` : "");
   }
-  const changeFor = (m, team) => (D.comparison || []).find(c => c.model === m && c.team === team);
+  const changeFor = (m, team) => (V.comparison || []).find(c => c.model === m && c.team === team);
 
   function feeding(slot) {
     const [kind, v] = slot.split(":");
@@ -291,7 +332,7 @@ if (!D) {
     $("lede").textContent = `${fav.team} is the favourite at ${pct(fav.p_win_title)} (${NAMES[model] || model}). Next: ${next.map(r => `${r.team} ${pct(r.p_win_title)}`).join(", ")}. ` +
       `The rest of the field wins ${pct(1 - fav.p_win_title)} of the time.`;
     const top4 = rows.filter(r => r.seed <= 4).reduce((a, r) => a + r.p_win_title, 0);
-    const mis = D.ratings.map(r => ({...r, gap: r.seed - r.elo_rank})).sort((a, b) => b.gap - a.gap)[0];
+    const mis = V.ratings.map(r => ({...r, gap: r.seed - r.elo_rank})).sort((a, b) => b.gap - a.gap)[0];
     const figs = [
       [pct(fav.p_win_title), `${fav.team}'s title chance`],
       [pct(top4), "Title chance for seeds 1–4 combined"],
@@ -311,7 +352,7 @@ if (!D) {
   function renderOdds() {
     const rows = oddsFor(model).sort((a, b) => b.p_win_title - a.p_win_title);
     const alt = other(), altBy = alt ? bySeed(alt) : {};
-    const max = Math.max(...D.odds.map(r => r.p_win_title));
+    const max = Math.max(...V.odds.map(r => r.p_win_title));
     const step = max > 0.3 ? 0.1 : 0.05, top = Math.ceil(max / step) * step;
     const x = p => (p / top * 100).toFixed(2) + "%";
     $("oleg").innerHTML = `<span><i class="kb"></i>${esc(NAMES[model] || model)}</span>` + (alt ? `<span><i class="kt"></i>${esc(NAMES[alt] || alt)}</span>` : "");
@@ -325,7 +366,7 @@ if (!D) {
         `<span class="trk"><i class="bar" style="width:${x(r.p_win_title)}"></i>${a ? `<i class="tick" style="left:${x(a.p_win_title)}"></i>` : ""}</span>` +
         `<b class="val">${pct(r.p_win_title)}${delta(r.team)}</b></div>`;
     }).join("");
-    const out = (D.comparison || []).filter(c => c.model === model && c.whatif_seed == null);
+    const out = (V.comparison || []).filter(c => c.model === model && c.whatif_seed == null);
     if (out.length) $("orows").insertAdjacentHTML("beforeend", out.map(c => `<p class="mute" style="font-size:14px;margin:8px 0 0">${esc(c.team)} (real ${c.real_seed} seed, ${pct(c.real_p_win_title)} title chance) is out of this bracket.</p>`).join(""));
   }
 
@@ -367,23 +408,23 @@ if (!D) {
 
   function renderBracket() {
     const by = bySeed(model);
-    const qf = D.games.filter(g => g.round === "quarterfinal");
+    const qf = V.games.filter(g => g.round === "quarterfinal");
     const order = {};
     qf.forEach((g, i) => { order[g.game_id] = i; [g.slot_a, g.slot_b].forEach(sl => { if (sl.startsWith("winner:")) order[sl.slice(7)] = i; }); });
-    D.games.filter(g => g.round === "semifinal").forEach(g => {
+    V.games.filter(g => g.round === "semifinal").forEach(g => {
       order[g.game_id] = Math.min(...[g.slot_a, g.slot_b].map(sl => order[sl.slice(7)] ?? 99));
     });
     const nPairs = {};
-    (D.matchups || []).filter(r => r.model === model).forEach(r => { nPairs[r.game_id] = (nPairs[r.game_id] || 0) + 1; });
+    (V.matchups || []).filter(r => r.model === model).forEach(r => { nPairs[r.game_id] = (nPairs[r.game_id] || 0) + 1; });
     const card = g => {
       const title = g.bowl || "First round";
-      const res = (run.results_detail || {})[g.game_id];
+      const res = (V.detail || {})[g.game_id];
       const where = res ? `Final: ${res.winner}${res.score ? ` ${res.score} over ${res.loser}` : " won"}` : `${fmtDate(g.date_et)} · ${g.stadium}, ${g.city}`;
       return `<article class="gm"><header><b>${esc(title)}</b>${esc(where)}<span class="wl">Chance to win this game</span></header>${entrantRows(g, g.slot_a, by)}${entrantRows(g, g.slot_b, by)}` +
         (nPairs[g.game_id] > 1 ? `<button type="button" class="mxlink" data-g="${esc(g.game_id)}">All ${nPairs[g.game_id]} possible matchups</button>` : "") + `</article>`;
     };
     const cols = ["first_round", "quarterfinal", "semifinal", "championship"].map(rd => {
-      const gs = D.games.filter(g => g.round === rd).sort((a, b) => (order[a.game_id] ?? 0) - (order[b.game_id] ?? 0));
+      const gs = V.games.filter(g => g.round === rd).sort((a, b) => (order[a.game_id] ?? 0) - (order[b.game_id] ?? 0));
       let extra = "";
       if (rd === "championship") {
         const champs = oddsFor(model).sort((a, b) => b.p_win_title - a.p_win_title).slice(0, 4);
@@ -395,17 +436,20 @@ if (!D) {
     $("brk").innerHTML = cols.join("");
   }
 
-  const gameOrder = Object.fromEntries(D.games.map((g, i) => [g.game_id, i]));
+  const gameOrder = Object.fromEntries(V.games.map((g, i) => [g.game_id, i]));
   const gameName = g => g.bowl || `First round: ${g.slot_a.replace("seed:", "")} vs ${g.slot_b.replace("seed:", "")} seed`;
 
   function fillFilters() {
-    const gs = D.games.map(g => `<option value="${esc(g.game_id)}">${esc(ROUND_NAMES[g.round])}: ${esc(gameName(g))}</option>`).join("");
+    const keepG = $("mxgame").value, keepT = $("mxteam").value;
+    const gs = V.games.map(g => `<option value="${esc(g.game_id)}">${esc(ROUND_NAMES[g.round])}: ${esc(gameName(g))}</option>`).join("");
     $("mxgame").innerHTML = `<option value="">All games</option>` + gs;
-    $("mxteam").innerHTML = `<option value="">All teams</option>` + [...D.seeds].sort((a, b) => a.seed - b.seed).map(s => `<option value="${esc(s.team)}">${s.seed} ${esc(s.team)}</option>`).join("");
+    $("mxteam").innerHTML = `<option value="">All teams</option>` + [...V.seeds].sort((a, b) => a.seed - b.seed).map(s => `<option value="${esc(s.team)}">${s.seed} ${esc(s.team)}</option>`).join("");
+    $("mxgame").value = keepG;
+    $("mxteam").value = V.seeds.some(s => s.team === keepT) ? keepT : "";
   }
 
   function renderMatchups() {
-    const all = (D.matchups || []).filter(r => r.model === model);
+    const all = (V.matchups || []).filter(r => r.model === model);
     if (!all.length) {
       $("mxsub").textContent = "No matchup data yet. Run python -m cfp all to add it.";
       $("mxtab").innerHTML = "";
@@ -414,8 +458,8 @@ if (!D) {
     const gSel = $("mxgame").value, tSel = $("mxteam").value;
     const rows = all.filter(r => (!gSel || r.game_id === gSel) && (!tSel || r.team_a === tSel || r.team_b === tSel))
       .sort((a, b) => (gameOrder[a.game_id] - gameOrder[b.game_id]) || (b.p_meet - a.p_meet));
-    $("mxsub").textContent = `${all.length} possible matchups across ${D.games.length} games (${NAMES[model] || model}). ` +
-      `"Chance it happens" is the share of the ${(run.sims || 0).toLocaleString("en-US")} simulated playoffs in which these two teams meet in that game.`;
+    $("mxsub").textContent = `${all.length} possible matchups across ${V.games.length} games (${NAMES[model] || model}). ` +
+      `"Chance it happens" is the share of the ${(V.sims || 0).toLocaleString("en-US")} simulated playoffs in which these two teams meet in that game.`;
     const head = `<thead><tr><th class="l">Team</th><th>Wins</th><th>Wins</th><th class="l">Opponent</th><th>Chance it happens</th></tr></thead>`;
     let body = "", last = null;
     for (const r of rows) {
@@ -437,7 +481,7 @@ if (!D) {
   function renderSeeding() {
     const by = bySeed(model);
     const x = n => ((n - 1) / 11 * 100).toFixed(2) + "%";
-    const rows = [...D.ratings].sort((a, b) => a.seed - b.seed);
+    const rows = [...V.ratings].sort((a, b) => a.seed - b.seed);
     $("dbrows").innerHTML = rows.map(r => {
       const lo = Math.min(r.seed, r.elo_rank), hi = Math.max(r.seed, r.elo_rank);
       const gap = r.seed - r.elo_rank;
@@ -460,7 +504,7 @@ if (!D) {
     const ms = models;
     const head = `<thead><tr><th>Seed</th><th>Team</th><th>Strength</th>${ROUNDS.map(([, n]) => ms.map(m => `<th>${n}<br>${esc(NAMES[m] || m)}</th>`).join("")).join("")}</tr></thead>`;
     const bys = Object.fromEntries(ms.map(m => [m, bySeed(m)]));
-    const body = [...D.seeds].sort((a, b) => (bys[model][b.seed]?.p_win_title ?? 0) - (bys[model][a.seed]?.p_win_title ?? 0)).map(s =>
+    const body = [...V.seeds].sort((a, b) => (bys[model][b.seed]?.p_win_title ?? 0) - (bys[model][a.seed]?.p_win_title ?? 0)).map(s =>
       `<tr><td>${s.seed}</td><td>${esc(s.team)}</td><td>${ord(rating[s.seed]?.elo_rank ?? 0)}</td>${ROUNDS.map(([c]) => ms.map(m => `<td>${pct(bys[m][s.seed]?.[c])}</td>`).join("")).join("")}</tr>`).join("");
     $("rtab").innerHTML = head + `<tbody>${body}</tbody>`;
   }
@@ -506,7 +550,7 @@ if (!D) {
   }
 
   function renderAll() {
-    renderToggle(); renderHead(); renderOdds(); renderNotes(); renderBracket(); renderMatchups(); renderSeeding(); renderTable(); renderRecord(); renderMeta();
+    renderBanner(); fillFilters(); renderToggle(); renderHead(); renderOdds(); renderNotes(); renderBracket(); renderMatchups(); renderSeeding(); renderTable(); renderRecord(); renderMeta();
   }
 
   $("seg").addEventListener("click", e => {
@@ -515,6 +559,7 @@ if (!D) {
     model = b.dataset.m;
     try { localStorage.setItem("cfp-model", model); } catch (err) {}
     renderAll();
+    if (V.live) renderWhatIfResult();
     const nb = $("seg").querySelector(`[data-m="${CSS.escape(model)}"]`);
     if (nb) nb.focus();
   });
@@ -529,6 +574,201 @@ if (!D) {
     renderMatchups();
     $("matchups").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
   });
+
+  // ---------- What-if: the same models and simulation, run in the browser ----------
+  const MI = D.model_inputs || {};
+  const TI = Object.fromEntries((MI.teams || []).map(t => [t.team, t]));
+  const ALIASES = {"southern cal": "USC", "southern california": "USC", "miami (fl)": "Miami", "miami fl": "Miami",
+    "mississippi": "Ole Miss", "pitt": "Pittsburgh", "tamu": "Texas A&M", "connecticut": "UConn",
+    "central florida": "UCF", "louisiana state": "LSU", "brigham young": "BYU", "texas christian": "TCU"};
+  const rad = d => d * Math.PI / 180;
+  function hav(la1, lo1, la2, lo2) {
+    const a = Math.sin(rad(la2 - la1) / 2) ** 2 + Math.cos(rad(la1)) * Math.cos(rad(la2)) * Math.sin(rad(lo2 - lo1) / 2) ** 2;
+    return 6371.0 * 2 * Math.asin(Math.sqrt(a));
+  }
+  const sig = z => 1 / (1 + Math.exp(-z));
+  function shrinkP(p, a) { p = Math.min(1 - 1e-6, Math.max(1e-6, p)); return sig(a * Math.log(p / (1 - p))); }
+  function probFn(kind) {
+    const lr = MI.logreg, a = (MI.shrink || {})[kind] ?? 1;
+    return (A, B, aHome, vlat, vlon) => {
+      const x = TI[A], y = TI[B];
+      let p;
+      if (kind === "elo") {
+        p = 1 / (1 + Math.pow(10, -(x.elo - y.elo + MI.elo_hfa * aHome) / 400));
+      } else {
+        const f = {elo_diff: x.elo - y.elo, is_home: aHome, travel_diff_1000km: (hav(y.lat, y.lon, vlat, vlon) - hav(x.lat, x.lon, vlat, vlon)) / 1000,
+          roll_pf_diff: x.pf - y.pf, roll_pa_diff: x.pa - y.pa};
+        let z = 0;
+        lr.features.forEach((name, i) => { z += lr.coef[i] * f[name] / lr.scale[i]; });
+        p = sig(z);
+      }
+      return shrinkP(p, a);
+    };
+  }
+  function rng(a) {
+    return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  }
+  function simBracket(seedRows, gameRows, kind, n, rngSeed, done) {
+    const teams = [...seedRows].sort((a, b) => a.seed - b.seed).map(s => s.team), N = teams.length;
+    const prob = probFn(kind), rnd = rng(rngSeed), W = {}, pairs = [];
+    const reached = {quarterfinal: new Float64Array(N), semifinal: new Float64Array(N), championship: new Float64Array(N)};
+    const side = slot => { const [k, v] = slot.split(":"); return k === "seed" ? new Int8Array(n).fill(Number(v) - 1) : W[v]; };
+    let finalId = null;
+    for (const g of gameRows) {
+      const a = side(g.slot_a), b = side(g.slot_b), aHome = g.neutral_site ? 0 : 1;
+      const P = new Map(), cnt = new Map(), w = new Int8Array(n);
+      const fixed = done[g.game_id] != null ? teams.indexOf(done[g.game_id]) : -1;
+      for (let s = 0; s < n; s++) {
+        const i = a[s], j = b[s], k = i * 16 + j;
+        let p = P.get(k);
+        if (p === undefined) { p = prob(teams[i], teams[j], aHome, g.venue_lat, g.venue_lon); P.set(k, p); }
+        const r = rnd();
+        w[s] = (fixed >= 0 ? i === fixed : r < p) ? i : j;
+        cnt.set(k, (cnt.get(k) || 0) + 1);
+      }
+      W[g.game_id] = w;
+      for (const [k, c] of cnt) {
+        const i = k >> 4, j = k & 15, pa = fixed >= 0 ? (i === fixed ? 1 : 0) : P.get(k);
+        pairs.push({model: kind, game_id: g.game_id, round: g.round, team_a: teams[i], seed_a: i + 1, team_b: teams[j], seed_b: j + 1,
+          a_is_home: !!aHome, p_meet: c / n, p_a_wins: pa, p_b_wins: 1 - pa});
+      }
+      const next = {first_round: "quarterfinal", quarterfinal: "semifinal", semifinal: "championship"}[g.round];
+      if (next) for (let s = 0; s < n; s++) reached[next][w[s]]++;
+      if (g.round === "quarterfinal") for (let s = 0; s < n; s++) reached.quarterfinal[a[s]]++;
+      if (g.round === "championship") finalId = g.game_id;
+    }
+    const champ = new Float64Array(N);
+    for (let s = 0; s < n; s++) champ[W[finalId][s]]++;
+    const odds = teams.map((t, i) => ({model: kind, seed: i + 1, team: t, p_reach_quarterfinal: reached.quarterfinal[i] / n,
+      p_reach_semifinal: reached.semifinal[i] / n, p_reach_final: reached.championship[i] / n, p_win_title: champ[i] / n}))
+      .sort((x, y) => y.p_win_title - x.p_win_title);
+    return {odds, pairs};
+  }
+  function applySwaps(swaps) {
+    const sd = D.seeds.map(s => ({...s})), gm = D.games.map(g => ({...g})), desc = [], changed = new Set();
+    for (const {seed, team} of swaps) {
+      const cur = sd.find(s => s.seed === seed), oth = sd.find(s => s.team === team);
+      if (!cur || cur.team === team) continue;
+      if (oth) {
+        const keep = {team: cur.team, record: cur.record, bid: cur.bid};
+        Object.assign(cur, {team: oth.team, record: oth.record, bid: oth.bid});
+        Object.assign(oth, keep);
+        changed.add(cur.seed); changed.add(oth.seed);
+        desc.push(`${cur.team} and ${oth.team} trade places (${cur.team} becomes the ${cur.seed} seed, ${oth.team} the ${oth.seed} seed)`);
+      } else {
+        desc.push(`${team} replaces ${cur.team} as the ${seed} seed`);
+        Object.assign(cur, {team, record: TI[team].record, bid: `What-if (replaces ${cur.team})`});
+        changed.add(seed);
+      }
+    }
+    for (const g of gm.filter(g => g.round === "first_round")) {  // a new 5-8 seed hosts at home
+      const hs = Number(g.slot_a.split(":")[1]), host = sd.find(s => s.seed === hs).team;
+      if (host !== D.seeds.find(s => s.seed === hs).team) {
+        const t = TI[host];
+        Object.assign(g, {venue_lat: t.lat, venue_lon: t.lon, stadium: t.stadium || `${host} home stadium`, city: t.city || ""});
+      }
+    }
+    return {seeds: sd, games: gm, desc, changed};
+  }
+  function matchTeam(text) {
+    const key = text.trim().toLowerCase().replace(/\./g, "").replace(/\s+/g, " ");
+    if (!key) return {err: "Type a team name."};
+    const hit = Object.keys(TI).find(t => t.toLowerCase() === key) || (TI[ALIASES[key]] ? ALIASES[key] : null);
+    if (hit) return {team: hit};
+    const dist = (a, b) => {  // edit distance: how many letters differ
+      let prev = Array.from({length: b.length + 1}, (_, j) => j);
+      for (let i = 1; i <= a.length; i++) {
+        const cur = [i];
+        for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        prev = cur;
+      }
+      return prev[b.length];
+    };
+    const close = Object.keys(TI).map(t => [t, t.toLowerCase().includes(key) ? 0 : dist(key, t.toLowerCase())])
+      .filter(([t, d]) => d <= Math.max(2, Math.floor(t.length / 3))).sort((a, b) => a[1] - b[1]).slice(0, 4).map(([t]) => t);
+    return {err: `"${text.trim()}" isn't an FBS team in the data.` + (close.length ? ` Did you mean ${close.join(", ")}?` : "")};
+  }
+  function wiRow(seed) {
+    const opts = [...D.seeds].sort((a, b) => a.seed - b.seed).map(s => `<option value="${s.seed}"${s.seed === seed ? " selected" : ""}>${s.seed} seed: ${esc(s.team)}</option>`).join("");
+    const i = $("wirows").children.length + 1;
+    return `<div class="wirow"><label for="wis${i}">Spot<select id="wis${i}" class="wispot">${opts}</select></label>` +
+      `<label for="win${i}">Put in<input id="win${i}" class="winew" list="fbsteams" placeholder="Any FBS team, e.g. USC" autocomplete="off"></label>` +
+      `<button type="button" class="wirm" aria-label="Remove this swap">×</button></div>`;
+  }
+  function setStatus(msg, err) { $("wistatus").textContent = msg; $("wistatus").className = err ? "err" : "mute"; }
+  function runWhatIf() {
+    const rows = [...document.querySelectorAll(".wirow")];
+    const swaps = [];
+    for (const r of rows) {
+      const seed = Number(r.querySelector(".wispot").value), text = r.querySelector(".winew").value;
+      if (!text.trim() && rows.length > 1) continue;
+      const m = matchTeam(text);
+      if (m.err) { setStatus(m.err, true); r.querySelector(".winew").focus(); return; }
+      swaps.push({seed, team: m.team});
+    }
+    if (new Set(swaps.map(x => x.team)).size !== swaps.length) { setStatus("Each team can only be put in once.", true); return; }
+    const sc = applySwaps(swaps);
+    if (!sc.desc.length) { setStatus("That team is already in that spot, so nothing changes.", true); return; }
+    $("wigo").disabled = true; setStatus("Simulating…");
+    setTimeout(() => {
+      const t0 = performance.now(), n = run.sims || 20000, base = run.random_seed || 2026;
+      const byId = Object.fromEntries(D.games.map(g => [g.game_id, g]));
+      const feeds = id => { const g = byId[id], f = sl => sl.startsWith("seed:") ? [Number(sl.slice(5))] : feeds(sl.slice(7)); return [...f(g.slot_a), ...f(g.slot_b)]; };
+      const kept = Object.fromEntries(Object.entries(REAL.locked).filter(([id]) => !feeds(id).some(x => sc.changed.has(x))));
+      let odds = [], pairs = [], comparison = [];
+      models.forEach((kind, k) => {
+        const real = simBracket(D.seeds, D.games, kind, n, base + k, REAL.locked);
+        const what = simBracket(sc.seeds, sc.games, kind, n, base + k, kept);
+        odds = odds.concat(what.odds); pairs = pairs.concat(what.pairs);
+        const rb = Object.fromEntries(real.odds.map(r => [r.team, r])), wb = Object.fromEntries(what.odds.map(r => [r.team, r]));
+        for (const t of new Set([...Object.keys(rb), ...Object.keys(wb)])) {
+          const r = rb[t], w = wb[t];
+          comparison.push({model: kind, team: t, real_seed: r ? r.seed : null, whatif_seed: w ? w.seed : null,
+            real_p_win_title: r ? r.p_win_title : null, whatif_p_win_title: w ? w.p_win_title : null,
+            change_points: ((w ? w.p_win_title : 0) - (r ? r.p_win_title : 0)) * 100});
+        }
+      });
+      const ratings = sc.seeds.map(s => ({seed: s.seed, team: s.team, elo_now: TI[s.team].elo}));
+      ratings.forEach(r => { r.elo_rank = 1 + ratings.filter(o => o.elo_now > r.elo_now).length; });
+      setView({seeds: sc.seeds, games: sc.games, odds, matchups: pairs, ratings, locked: kept,
+        detail: Object.fromEntries(Object.entries(REAL.detail).filter(([id]) => id in kept)),
+        comparison, scenario: {description: sc.desc}, sims: n, live: true});
+      renderAll();
+      $("wigo").disabled = false; $("wiback").hidden = false;
+      setStatus(`Done: ${(2 * models.length * n).toLocaleString("en-US")} simulated playoffs in ${((performance.now() - t0) / 1000).toFixed(1)} s. The whole page now shows the what-if bracket.`);
+      renderWhatIfResult();
+    }, 30);
+  }
+  function renderWhatIfResult() {
+    if (!V.live) {
+      $("wiresult").innerHTML = `<h3>How it works</h3><p>Your browser plays out the real bracket and your what-if bracket ${(run.sims || 20000).toLocaleString("en-US")} times each with the same random numbers, so the difference between them comes from the swap, not luck.</p><p class="mute">It uses the same two models, with each team's current rating, recent scoring and campus location.</p>`;
+      return;
+    }
+    const rows = V.comparison.filter(c => c.model === model).sort((a, b) => Math.abs(b.change_points) - Math.abs(a.change_points)).slice(0, 6);
+    $("wiresult").innerHTML = `<h3>Biggest changes in title odds</h3><div class="scroll"><table><thead><tr><th>Team</th><th>Real</th><th>What-if</th><th>Change</th></tr></thead><tbody>` +
+      rows.map(c => `<tr><td>${esc(c.team)}</td><td>${c.real_seed == null ? "out" : pct(c.real_p_win_title)}</td><td>${c.whatif_seed == null ? "out" : pct(c.whatif_p_win_title)}</td><td>${(c.change_points >= 0 ? "+" : "−") + Math.abs(c.change_points).toFixed(1)} pts</td></tr>`).join("") +
+      `</tbody></table></div><p class="mute" style="margin-top:8px">${esc(NAMES[model] || model)}. "Real" here is the real bracket simulated in your browser, so it can differ from the main numbers by a few tenths of a point.</p>`;
+  }
+  function backToReal() {
+    setView(REAL); renderAll();
+    $("wiback").hidden = true; setStatus(""); renderWhatIfResult();
+  }
+  function setupWhatIf() {
+    if (!MI.teams || !MI.teams.length || run.scenario) return;  // no model inputs, or a what-if page built in Python
+    $("whatif").hidden = false;
+    $("fbsteams").innerHTML = Object.keys(TI).sort().map(t => `<option value="${esc(t)}"></option>`).join("");
+    $("wirows").innerHTML = wiRow(12);
+    $("wiadd").addEventListener("click", () => { $("wirows").insertAdjacentHTML("beforeend", wiRow(1)); $("wirows").lastElementChild.querySelector("input").focus(); });
+    $("wirows").addEventListener("click", e => {
+      const b = e.target.closest(".wirm");
+      if (!b) return;
+      if ($("wirows").children.length > 1) b.closest(".wirow").remove(); else b.closest(".wirow").querySelector("input").value = "";
+    });
+    $("wirows").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("input")) { e.preventDefault(); runWhatIf(); } });
+    $("wigo").addEventListener("click", runWhatIf);
+    $("wiback").addEventListener("click", backToReal);
+    $("wi").addEventListener("click", e => { if (e.target.closest("[data-reset]")) backToReal(); });
+  }
 
   const tip = $("tip");
   function showTip(row, cx, cy) {
@@ -547,7 +787,7 @@ if (!D) {
   $("orows").addEventListener("focusin", e => { const r = e.target.closest(".orow"); if (r) { const b = r.getBoundingClientRect(); showTip(r, b.left + b.width * 0.4, b.bottom - 6); } });
   $("orows").addEventListener("focusout", () => { tip.style.display = "none"; });
 
-  fillFilters();
+  setupWhatIf();
   renderAll();
 }
 }

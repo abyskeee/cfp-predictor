@@ -52,6 +52,14 @@ After that, past seasons come from `data/cache/`. Cached 2026 responses expire a
 
 ## What-if brackets
 
+**On the web page:** the "What if a different team were in?" section lets anyone pick a playoff spot and type any FBS team
+(or a playoff team, to make two teams trade seeds). The browser then simulates the real and what-if brackets with the
+same random numbers and switches the whole page to the what-if bracket, with a "Back to real bracket" button.
+It uses `model_inputs.json`, which each run exports: every FBS team's rating, recent scoring, campus and record,
+plus the logistic regression's weights. A test checks that this reproduces the Python model's probabilities.
+
+**From the command line** (also writes CSVs and a separate what-if page):
+
 ```bash
 python -m cfp simulate --swap "Boise State=USC"                  # USC takes Boise State's spot
 python -m cfp simulate --swap "Texas=USC"                        # USC as the 5 seed hosts at the Coliseum

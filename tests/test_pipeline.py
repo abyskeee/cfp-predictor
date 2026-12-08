@@ -218,3 +218,37 @@ def test_whatif_trade_and_bad_names():
         apply_swaps(seeds, bracket, [("Boise State", "Fixture FBS 1")], teams, rated, done)
     with pytest.raises(SystemExit, match="not in the bracket"):
         apply_swaps(seeds, bracket, [("Alabama", "Indiana")], teams, rated, done)
+
+
+def test_browser_model_inputs_reproduce_the_python_model(games):
+    """The web page's what-if tool recomputes probabilities from model_inputs.json;
+    doing the same arithmetic here must give MatchupModel's numbers."""
+    import math
+    from cfp.cli import model_inputs
+    from cfp.features import haversine_km
+    from cfp.models import make_logreg
+    seeds, _ = load_bracket()
+    feats, state = build_features(games, **PARAMS)
+    logreg = make_logreg().fit(feats[config.FEATURES], feats["home_win"])
+    _, teams, _ = make_fixture_data(seeds, first_season=2020, last_season=2022)
+    coords = teams.set_index("team")[["lat", "lon"]]
+    done = games.assign(season=config.CURRENT_SEASON)  # treat the last fixture games as "this season"
+    mi = model_inputs(state, logreg, {"hfa": 55.0}, {"elo": 1.0, "logreg": 0.8}, teams, done, seeds, coords)
+    ti = {t["team"]: t for t in mi["teams"]}
+    assert set(seeds["team"]) <= set(ti)
+    venue = (36.09, -115.18)
+    for a, b, home in [("Georgia", "Indiana", 0), ("Texas", "Boise State", 1)]:
+        model_coords = {t: (ti[t]["lat"], ti[t]["lon"]) for t in (a, b)}
+        for kind in ["elo", "logreg"]:
+            want = MatchupModel(kind, state, model_coords, 55.0, logreg, shrink=mi["shrink"][kind]).prob(a, b, home, *venue)
+            x, y = ti[a], ti[b]
+            if kind == "elo":
+                p = 1 / (1 + 10 ** (-(x["elo"] - y["elo"] + 55.0 * home) / 400))
+            else:
+                f = {"elo_diff": x["elo"] - y["elo"], "is_home": home,
+                     "travel_diff_1000km": (haversine_km(y["lat"], y["lon"], *venue) - haversine_km(x["lat"], x["lon"], *venue)) / 1000,
+                     "roll_pf_diff": x["pf"] - y["pf"], "roll_pa_diff": x["pa"] - y["pa"]}
+                z = sum(c * f[n] / sc for n, c, sc in zip(mi["logreg"]["features"], mi["logreg"]["coef"], mi["logreg"]["scale"]))
+                p = 1 / (1 + math.exp(-z))
+            p = 1 / (1 + math.exp(-mi["shrink"][kind] * math.log(p / (1 - p))))
+            assert abs(p - want) < 1e-4, (kind, a, b, p, want)

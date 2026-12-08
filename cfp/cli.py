@@ -25,7 +25,7 @@ from cfp.data import attach_locations, coverage_report, fetch_real_data, usable_
 from cfp.features import build_features
 from cfp.fixtures import FIXTURE_LABEL, make_fixture_data
 from cfp.models import make_logreg, tune_elo
-from cfp.scenario import apply_swaps, keep_results, parse_swaps
+from cfp.scenario import apply_swaps, keep_results, parse_swaps, season_record
 from cfp.scenario import slug as scenario_slug
 from cfp.site import build_site
 
@@ -293,6 +293,9 @@ def cmd_simulate(run, prepared=None, info=None):
     run.write(first, "first_round_probabilities")
     run.write(odds, "bracket_odds")
     run.write(matchups, "matchups")
+    if not scenario:
+        with open(run.out_dir / (("FIXTURE_" if run.fixtures else "") + "model_inputs.json"), "w") as f:
+            json.dump(model_inputs(state, logreg, best, shrink, teams, done, seeds, cfbd_coords), f)
     run.write(ratings, "playoff_team_ratings")
     with open(run.out_dir / (("FIXTURE_" if run.fixtures else "") + "simulation_info.json"), "w") as f:
         json.dump({
@@ -360,6 +363,45 @@ def cmd_simulate(run, prepared=None, info=None):
     print(f"Web page written to {build_site(run.out_dir, run.fixtures, backtest_dir=base_dir)}")
     if scenario:
         print("(What-if results stay in their own folder; the real results and site are unchanged.)")
+
+
+def model_inputs(state, logreg, best, shrink, teams, done, seeds, cfbd_coords):
+    """Everything a web browser needs to compute the same win probabilities for any FBS team.
+
+    Used by the page's "What if?" tool. Elo: rating difference plus home-field bonus.
+    Logistic regression: the same five features, divided by the fitted scale, times the
+    coefficients (no intercept). Probabilities are then shrunk exactly as in the run.
+    """
+    season = done[done["season"] == config.CURRENT_SEASON]
+    played = set(season["home_team"]) | set(season["away_team"])
+    info = teams.drop_duplicates("team").set_index("team")
+    seeded = set(seeds["team"])
+    rows = []
+    for team in sorted(played | seeded):
+        is_fbs = team in info.index and str(info.at[team, "classification"]).lower() == "fbs"
+        if team not in state.elo or not (is_fbs or team in seeded):
+            continue
+        if team in cfbd_coords.index:
+            lat, lon = cfbd_coords.loc[team]
+        elif team in seeded:
+            r = seeds.set_index("team").loc[team]
+            lat, lon = r["campus_lat"], r["campus_lon"]
+        else:
+            continue  # no location: travel can't be computed
+        pf, pa = state.rolling(team)
+        extra = info.loc[team].to_dict() if team in info.index else {}
+        rows.append({"team": team, "elo": round(state.elo[team], 3), "pf": round(pf, 4), "pa": round(pa, 4),
+                     "lat": float(lat), "lon": float(lon), "record": season_record(done, team),
+                     "stadium": extra.get("stadium") if isinstance(extra.get("stadium"), str) else None,
+                     "city": extra.get("city") if isinstance(extra.get("city"), str) else None})
+    scaler, lr = logreg[0], logreg[-1]
+    return {
+        "elo_hfa": best["hfa"],
+        "shrink": shrink,
+        "logreg": {"features": config.FEATURES, "coef": [float(c) for c in lr.coef_[0]],
+                   "scale": [float(x) for x in scaler.scale_]},
+        "teams": rows,
+    }
 
 
 def compare_odds(base, whatif):
