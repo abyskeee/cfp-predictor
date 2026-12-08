@@ -1,0 +1,12 @@
+game_id,round,bowl,date_et,kickoff_et,stadium,city,venue_lat,venue_lon,neutral_site,slot_a,slot_b
+R1_8v9,first_round,,2026-12-18,20:00,LaVell Edwards Stadium,"Provo, UT",40.2575,-111.6546,False,seed:8,seed:9
+R1_6v11,first_round,,2026-12-19,12:00,Neyland Stadium,"Knoxville, TN",35.9550,-83.9250,False,seed:6,seed:11
+R1_5v12,first_round,,2026-12-19,15:30,Darrell K Royal-Texas Memorial Stadium,"Austin, TX",30.2837,-97.7325,False,seed:5,seed:12
+R1_7v10,first_round,,2026-12-19,19:30,Hard Rock Stadium,"Miami Gardens, FL",25.9580,-80.2389,False,seed:7,seed:10
+QF_FIESTA,quarterfinal,Fiesta Bowl,2026-12-30,19:30,State Farm Stadium,"Glendale, AZ",33.5276,-112.2626,True,seed:2,winner:R1_7v10
+QF_COTTON,quarterfinal,Cotton Bowl,2027-01-01,12:00,AT&T Stadium,"Arlington, TX",32.7473,-97.0945,True,seed:3,winner:R1_6v11
+QF_PEACH,quarterfinal,Peach Bowl,2027-01-01,16:00,Mercedes-Benz Stadium,"Atlanta, GA",33.7554,-84.4008,True,seed:1,winner:R1_8v9
+QF_ROSE,quarterfinal,Rose Bowl,2027-01-01,20:00,Rose Bowl,"Pasadena, CA",34.1613,-118.1676,True,seed:4,winner:R1_5v12
+SF_ORANGE,semifinal,Orange Bowl,2027-01-14,19:30,Hard Rock Stadium,"Miami Gardens, FL",25.9580,-80.2389,True,winner:QF_ROSE,winner:QF_PEACH
+SF_SUGAR,semifinal,Sugar Bowl,2027-01-15,19:30,Caesars Superdome,"New Orleans, LA",29.9511,-90.0812,True,winner:QF_COTTON,winner:QF_FIESTA
+FINAL,championship,National Championship,2027-01-25,19:30,Allegiant Stadium,"Las Vegas, NV",36.0909,-115.1833,True,winner:SF_SUGAR,winner:SF_ORANGE

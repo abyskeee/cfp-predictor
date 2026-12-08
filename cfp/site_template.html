@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CFP Title Odds</title>
+<meta name="claude:search" content="A results page for a 2026-27 College Football Playoff prediction model. It shows each team's simulated chance to win the title, a bracket with the odds of advancing in every game, a filterable list of every possible matchup with each side's win chance, seed versus team strength, and how accurate the model has been on past games. Turf-green header, ruled tables and bar charts; switch between an Elo model and a logistic regression. Also called a playoff bracket forecast or title odds tracker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a sports desk's forecast page, exact and calm
+   IDEA the printed bracket sheet taped up before the playoff, with odds pencilled in
+   PICTURE title-odds bars with the second model as a tick; the full bracket with win odds per game
+   COLOUR white ground, turf green #0f5a33 header field and marks, pylon orange as the one accent
+   TYPE Barlow Condensed (jersey lettering) + Barlow
+   LAYOUT turf band with finding and figures; odds chart 2/3 beside caution and seeding notes; bracket across full width; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1711);--ink:light-dark(#14201a,#e9f1ec);--mute:light-dark(#56655d,#a3b6ab);--rule:light-dark(#dde5df,#24372d);--alt:light-dark(#f1f5f1,#101e16);--turf:light-dark(#0f5a33,#0b3a22);--g:light-dark(#0f6b3b,#4fc483);--gs:light-dark(#d5e7dc,#1d3b2a);--o:light-dark(#ee8a1c,#ff8c42);--warn:light-dark(#fff3dc,#2a2010);--warnk:light-dark(#8a5300,#ffc56b);--card:light-dark(#ffffff,#13241a)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;letter-spacing:-.01em;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(26px,3vw,34px);margin-bottom:6px}
+h3{font-size:20px}
+p{margin:0 0 10px;max-width:68ch}
+small,.mute{color:var(--mute)}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.alt{background:var(--alt)}
+.top{background:var(--turf);color:#fff;padding-bottom:28px}
+.top .mute{color:#cfe3d6}
+.fx{background:var(--warn);color:var(--warnk);font-weight:600;padding:10px max(5vw,16px);text-align:center}
+.head{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-end;justify-content:space-between}
+.head p{margin:10px 0 0;font-size:17px}
+.seg{display:inline-flex;border:1px solid rgba(255,255,255,.55);border-radius:8px;overflow:hidden}
+.seg button{font:600 15px Barlow,sans-serif;color:#fff;background:transparent;border:0;padding:0 16px;min-height:44px;cursor:pointer}
+.seg button[aria-pressed=true]{background:#fff;color:#0f5a33}
+.seg button:focus-visible{outline:3px solid var(--o);outline-offset:-3px}
+.seglab{display:block;font-size:13px;color:#cfe3d6;margin-bottom:6px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:18px 28px;margin-top:28px;padding-top:20px;border-top:1px solid rgba(255,255,255,.25)}
+.figs b{display:block;font:700 clamp(30px,4vw,40px)/1 "Barlow Condensed",sans-serif;white-space:nowrap}
+.figs span{font-size:14px;color:#cfe3d6}
+.grid2{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin:8px 0 14px}
+.legend i{display:inline-block;vertical-align:middle;margin-right:6px}
+.kb{width:22px;height:10px;border-radius:0 3px 3px 0;background:var(--g)}
+.kt{width:3px;height:16px;background:var(--o);border-radius:2px}
+.orow{display:grid;grid-template-columns:2.2em minmax(7em,11em) minmax(0,1fr) 4.2em;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--rule);outline:none}
+.orow:hover,.orow:focus-visible{background:color-mix(in srgb,var(--g) 7%,transparent)}
+.orow:focus-visible{box-shadow:inset 0 0 0 2px var(--g)}
+.sd{font:700 18px "Barlow Condensed",sans-serif;color:var(--mute);text-align:right}
+.tm{font-weight:600;line-height:1.2}
+.tm small{display:block;font-weight:400;font-size:13px}
+.trk{position:relative;height:18px}
+.trk .bar{position:absolute;left:0;top:2px;bottom:2px;background:var(--g);border-radius:0 4px 4px 0}
+.trk .tick{position:absolute;top:-2px;bottom:-2px;width:3px;margin-left:-1.5px;background:var(--o);border-radius:2px;box-shadow:0 0 0 2px var(--bg)}
+.val{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.axis{display:grid;grid-template-columns:2.2em minmax(7em,11em) minmax(0,1fr) 4.2em;gap:10px;font-size:13px;color:var(--mute)}
+.axis .sc{position:relative;height:18px}
+.axis .sc span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.axis .sc span:first-child{transform:none}
+.note{border:1px solid var(--rule);border-radius:8px;padding:18px;margin-bottom:18px;background:var(--card)}
+.caution{background:var(--warn);border-color:color-mix(in srgb,var(--warnk) 40%,transparent)}
+.caution h3{color:var(--warnk);display:flex;gap:8px;align-items:center}
+.caution svg{flex:none}
+.note p:last-child{margin-bottom:0}
+.brk{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:20px}
+.col{display:flex;flex-direction:column;gap:14px}
+.col>h3{font-size:18px;color:var(--mute);border-bottom:2px solid var(--g);padding-bottom:6px}
+.cards{display:flex;flex-direction:column;justify-content:space-around;gap:14px;flex:1}
+.gm{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:10px 12px}
+.gm header{font-size:13px;color:var(--mute);line-height:1.3;margin-bottom:6px}
+.gm header b{display:block;color:var(--ink);font-size:15px}
+.gm .wl{display:block;text-align:right;font-size:12px;margin-top:4px}
+.side+.side{border-top:1px dashed var(--rule);margin-top:6px;padding-top:6px}
+.ent{display:grid;grid-template-columns:1.6em minmax(0,1fr) auto;gap:6px;align-items:baseline;font-size:14px;line-height:1.3;padding:2px 0}
+.ent .s{color:var(--mute);text-align:right;font-weight:600}
+.ent .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ent .w{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ent .mb{grid-column:2/4;height:4px;background:var(--gs);border-radius:2px;overflow:hidden}
+.ent .mb i{display:block;height:100%;background:var(--g)}
+.ent.won .n::after{content:" (won)";color:var(--g);font-weight:600}
+.ent.out{opacity:.45}
+.oth{font-size:13px;color:var(--mute);padding-left:2.2em}
+.champ{background:var(--turf);color:#fff;border-color:transparent}
+.champ header,.champ header b,.champ .ent .s{color:#fff}
+.champ .ent .mb{background:rgba(255,255,255,.25)}
+.champ .ent .mb i{background:#fff}
+.db{display:grid;grid-template-columns:minmax(7em,10em) minmax(0,1fr) 7.5em;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--rule)}
+.db.hi{font-weight:600}
+.dtrk{position:relative;height:22px}
+.dtrk::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px dashed var(--rule)}
+.dtrk .ln{position:absolute;top:50%;height:3px;margin-top:-1.5px;background:var(--mute);opacity:.6}
+.dtrk .ring,.dtrk .dot{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%}
+.dtrk .ring{border:3px solid var(--o);background:var(--bg)}
+.dtrk .dot{background:var(--g);box-shadow:0 0 0 2px var(--bg)}
+.kr{width:14px;height:14px;border-radius:50%;border:3px solid var(--o)}
+.kd{width:14px;height:14px;border-radius:50%;background:var(--g)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}
+th{font-weight:600;color:var(--mute);font-size:13px}
+th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
+td{font-variant-numeric:tabular-nums}
+.acc{display:grid;grid-template-columns:minmax(9em,15em) minmax(0,1fr) 4em;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rule)}
+.acc .trk{height:22px}
+.acc .coin{position:absolute;left:50%;top:-6px;bottom:-6px;border-left:2px dashed var(--mute)}
+.acc small{display:block;font-size:13px}
+.filters{display:flex;flex-wrap:wrap;gap:12px 20px;margin:16px 0}
+.filters label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
+select{font:16px Barlow,sans-serif;color:var(--ink);background:var(--card);border:1px solid color-mix(in srgb,var(--ink) 30%,transparent);border-radius:8px;min-height:44px;padding:0 10px;min-width:14em}
+select:focus-visible,.mxlink:focus-visible{outline:3px solid var(--g);outline-offset:2px}
+.mx th,.mx td{text-align:right}
+.mx .l{text-align:left}
+.mx tr.gh th{text-align:left;color:var(--ink);font-size:15px;padding-top:18px;border-bottom:2px solid var(--g)}
+.mx tr.gh th small{font-weight:400;margin-left:8px}
+.mx .fav{font-weight:600}
+.mx .meet{display:inline-flex;align-items:center;gap:8px;justify-content:flex-end}
+.mx .meet i{display:inline-block;width:70px;height:6px;background:var(--gs);border-radius:3px;overflow:hidden}
+.mx .meet i b{display:block;height:100%;background:var(--g)}
+.mxlink{font:600 13px Barlow,sans-serif;color:var(--g);background:none;border:0;padding:8px 0 0;min-height:32px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.champ .mxlink{color:#fff}
+details{margin-top:18px}
+summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+#tip{position:fixed;z-index:9;pointer-events:none;background:var(--card);color:var(--ink);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.18);display:none;min-width:15em}
+#tip table{font-size:13px}
+#tip th,#tip td{padding:3px 6px}
+footer{font-size:14px;color:var(--mute)}
+footer ul{padding-left:1.2em;margin:6px 0 12px}
+code{font-size:14px;overflow-wrap:anywhere}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}.brk{grid-template-columns:minmax(0,1fr)}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr))}}
+@media(max-width:600px){.orow,.axis{grid-template-columns:1.6em minmax(5.5em,7.5em) minmax(0,1fr) 3.8em;gap:8px}.tm small{display:none}.db{grid-template-columns:minmax(6em,7.5em) minmax(0,1fr) 5.5em;font-size:14px}.acc{grid-template-columns:minmax(7em,9em) minmax(0,1fr) 3.6em;font-size:14px}table{font-size:13px}th,td{padding:6px 5px}}
+</style>
+</head>
+<body>
+<div class="fx" id="fx" hidden>Synthetic test data. These numbers are made up to test the code; they are not real predictions.</div>
+<header class="band top">
+ <div class="wrap">
+  <div class="head">
+   <div>
+    <h1 id="h1">2026–27 College Football Playoff title odds</h1>
+    <p id="lede" class="mute"></p>
+   </div>
+   <div><span class="seglab" id="seglab">Model</span><div class="seg" role="group" aria-labelledby="seglab" id="seg"></div></div>
+  </div>
+  <div class="figs" id="figs"></div>
+ </div>
+</header>
+
+<section class="band" id="odds">
+ <div class="wrap grid2">
+  <div>
+   <h2>Chance to win the title</h2>
+   <div class="legend" id="oleg"></div>
+   <div class="axis" aria-hidden="true"><span></span><span></span><div class="sc" id="oaxis"></div><span></span></div>
+   <div id="orows"></div>
+   <p class="mute" style="margin-top:10px;font-size:14px">Hover or tab to a team for its odds in every round.</p>
+  </div>
+  <aside>
+   <div class="note caution" id="caution"></div>
+   <div class="note" id="seednote"></div>
+  </aside>
+ </div>
+</section>
+
+<section class="band alt" id="bracket">
+ <div class="wrap">
+  <h2>The bracket, game by game</h2>
+  <p class="mute">Each game lists who could be there and each team's chance to win it. In every game the chances add up to 100%.</p>
+  <div class="brk" id="brk"></div>
+ </div>
+</section>
+
+<section class="band" id="matchups">
+ <div class="wrap">
+  <h2>Every possible matchup</h2>
+  <p class="mute" id="mxsub"></p>
+  <div class="filters">
+   <label for="mxgame">Game<select id="mxgame"></select></label>
+   <label for="mxteam">Team<select id="mxteam"></select></label>
+  </div>
+  <div class="scroll"><table class="mx" id="mxtab"></table></div>
+ </div>
+</section>
+
+<section class="band alt" id="seeding">
+ <div class="wrap grid2">
+  <div>
+   <h2>Seed vs. strength</h2>
+   <div class="legend"><span><i class="kr"></i>Seed</span><span><i class="kd"></i>Strength rank (current Elo among the 12)</span></div>
+   <div class="db mute" style="font-size:13px;border:0" aria-hidden="true"><span></span><div style="display:flex;justify-content:space-between"><span>1st (best)</span><span>12th</span></div><span></span></div>
+   <div id="dbrows"></div>
+  </div>
+  <aside><div class="note" id="mismatch"></div></aside>
+ </div>
+</section>
+
+<section class="band" id="rounds">
+ <div class="wrap">
+  <h2>Every round, both models</h2>
+  <p class="mute">Chance to reach each round. Where the two models disagree, treat the gap as part of the uncertainty.</p>
+  <div class="scroll"><table id="rtab"></table></div>
+ </div>
+</section>
+
+<section class="band alt" id="record">
+ <div class="wrap grid2">
+  <div>
+   <h2 id="rech">How often the model picks the winner</h2>
+   <p class="mute" id="recsub"></p>
+   <div id="accrows"></div>
+   <details><summary>Full backtest scores</summary><div class="scroll"><table id="btab"></table></div></details>
+  </div>
+  <aside><div class="note" id="shrinknote"></div></aside>
+ </div>
+</section>
+
+<footer class="band">
+ <div class="wrap">
+  <p id="meta"></p>
+  <ul>
+   <li>Two models: an Elo rating with home-field and margin-of-victory adjustments, and a logistic regression on pregame Elo, home field, travel distance and recent scoring. Both use only information available before each game.</li>
+   <li>Each simulation plays the whole bracket once; ratings stay fixed within a simulated playoff.</li>
+   <li>The models know nothing about injuries, opt-outs, coaching changes or quarterback changes.</li>
+   <li>Game data from CollegeFootballData.com. Bracket as announced Dec 6, 2026; check it against collegefootballplayoff.com.</li>
+  </ul>
+  <p>Rebuild this page with <code>python -m cfp all</code> (or <code>python -m cfp site</code> to redraw from the latest results).</p>
+ </div>
+</footer>
+<div id="tip" role="tooltip"></div>
+
+<script>
+{
+const D = /*__CFP_DATA__*/null;
+const NAMES = {elo: "Elo", logreg: "Logistic regression"};
+const ROUNDS = [["p_reach_quarterfinal", "Quarterfinal"], ["p_reach_semifinal", "Semifinal"], ["p_reach_final", "Final"], ["p_win_title", "Win title"]];
+const WIN_COL = {first_round: "p_reach_quarterfinal", quarterfinal: "p_reach_semifinal", semifinal: "p_reach_final", championship: "p_win_title"};
+const HERE_COL = {quarterfinal: "p_reach_quarterfinal", semifinal: "p_reach_semifinal", championship: "p_reach_final"};
+const ROUND_NAMES = {first_round: "First round", quarterfinal: "Quarterfinals", semifinal: "Semifinals", championship: "Final"};
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const pct = x => x == null || isNaN(x) ? "–" : (x > 0 && x < 0.001 ? "<0.1%" : (x * 100).toFixed(1) + "%");
+const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ({1: "st", 2: "nd", 3: "rd"}[n % 10] || "th"));
+const fmtDate = s => { const [y, m, d] = String(s).split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-US", {month: "short", day: "numeric"}); };
+
+if (!D) {
+  $("lede").textContent = "No results embedded. Run python -m cfp all to build this page.";
+} else {
+  const models = [...new Set(D.odds.map(r => r.model))];
+  const run = D.run || {}, bt = D.backtest || {};
+  let model = bt.primary_model || run.primary_model || models[0];
+  try { const saved = localStorage.getItem("cfp-model"); if (models.includes(saved)) model = saved; } catch (e) {}
+  if (!models.includes(model)) model = models[0];
+
+  const seedInfo = Object.fromEntries(D.seeds.map(s => [s.seed, s]));
+  const rating = Object.fromEntries(D.ratings.map(r => [r.seed, r]));
+  const oddsFor = m => D.odds.filter(r => r.model === m);
+  const bySeed = m => Object.fromEntries(oddsFor(m).map(r => [r.seed, r]));
+  const games = Object.fromEntries(D.games.map(g => [g.game_id, g]));
+  const locked = run.results_locked || {};
+  const other = () => models.find(m => m !== model);
+
+  if (D.fixtures) $("fx").hidden = false;
+
+  function feeding(slot) {
+    const [kind, v] = slot.split(":");
+    if (kind === "seed") return [Number(v)];
+    const g = games[v];
+    return [...feeding(g.slot_a), ...feeding(g.slot_b)];
+  }
+
+  function renderToggle() {
+    $("seg").innerHTML = models.map(m => `<button type="button" data-m="${esc(m)}" aria-pressed="${m === model}">${esc(NAMES[m] || m)}${m === bt.primary_model ? " (main)" : ""}</button>`).join("");
+  }
+
+  function renderHead() {
+    const rows = oddsFor(model).sort((a, b) => b.p_win_title - a.p_win_title);
+    const fav = rows[0], next = rows.slice(1, 3);
+    const oneIn = Math.max(2, Math.round(1 / fav.p_win_title));
+    $("h1").textContent = `${fav.team} wins about 1 in ${oneIn} simulated playoffs`;
+    $("lede").textContent = `${fav.team} is the favourite at ${pct(fav.p_win_title)} (${NAMES[model] || model}). Next: ${next.map(r => `${r.team} ${pct(r.p_win_title)}`).join(", ")}. ` +
+      `The rest of the field wins ${pct(1 - fav.p_win_title)} of the time.`;
+    const top4 = rows.filter(r => r.seed <= 4).reduce((a, r) => a + r.p_win_title, 0);
+    const mis = D.ratings.map(r => ({...r, gap: r.seed - r.elo_rank})).sort((a, b) => b.gap - a.gap)[0];
+    const figs = [
+      [pct(fav.p_win_title), `${fav.team}'s title chance`],
+      [pct(top4), "Title chance for seeds 1–4 combined"],
+      [mis && mis.gap >= 4 ? `${mis.team}` : "None", mis && mis.gap >= 4 ? `${ord(mis.seed)} seed, ${ord(mis.elo_rank)} strongest` : "No big seed vs. strength gaps"],
+      [(run.sims || 0).toLocaleString("en-US"), `Simulated playoffs${run.shrink_postseason ? ", shrink on" : ""}`],
+    ];
+    $("figs").innerHTML = figs.map(([b, s]) => `<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
+  }
+
+  function renderOdds() {
+    const rows = oddsFor(model).sort((a, b) => b.p_win_title - a.p_win_title);
+    const alt = other(), altBy = alt ? bySeed(alt) : {};
+    const max = Math.max(...D.odds.map(r => r.p_win_title));
+    const step = max > 0.3 ? 0.1 : 0.05, top = Math.ceil(max / step) * step;
+    const x = p => (p / top * 100).toFixed(2) + "%";
+    $("oleg").innerHTML = `<span><i class="kb"></i>${esc(NAMES[model] || model)}</span>` + (alt ? `<span><i class="kt"></i>${esc(NAMES[alt] || alt)}</span>` : "");
+    let ticks = "";
+    for (let t = 0; t <= top + 1e-9; t += step) ticks += `<span style="left:${x(t)}">${Math.round(t * 100)}%</span>`;
+    $("oaxis").innerHTML = ticks;
+    $("orows").innerHTML = rows.map(r => {
+      const s = seedInfo[r.seed] || {}, a = altBy[r.seed];
+      return `<div class="orow" tabindex="0" data-seed="${r.seed}"><span class="sd">${r.seed}</span>` +
+        `<span class="tm">${esc(r.team)}<small>${esc(s.record)} · ${esc(s.bid)}</small></span>` +
+        `<span class="trk"><i class="bar" style="width:${x(r.p_win_title)}"></i>${a ? `<i class="tick" style="left:${x(a.p_win_title)}"></i>` : ""}</span>` +
+        `<b class="val">${pct(r.p_win_title)}</b></div>`;
+    }).join("");
+  }
+
+  function renderNotes() {
+    const post = (bt.postseason_holdout || {})[model];
+    const reg = (bt.regular_holdout_accuracy || {})[model];
+    const icon = `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 19 18H1Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M10 8v4M10 14.5v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+    if (post) {
+      const yrs = bt.postseason_holdout_seasons || [];
+      const span = yrs.length ? `${yrs[0]}–${yrs[yrs.length - 1]}` : "held-out seasons";
+      const verdict = post.log_loss >= Math.LN2 ? "no better than a 50/50 guess" : "better than a 50/50 guess";
+      $("caution").innerHTML = `<h3>${icon}Caution: treat these odds as rough</h3>` +
+        `<p>On ${post.n_games} bowl and playoff games the model never saw (${esc(span)}), it picked <b>${pct(post.accuracy)}</b> of winners, against <b>${pct(reg)}</b> in the regular season. Its probabilities scored ${verdict} (log loss ${post.log_loss.toFixed(3)}; a 50/50 guess scores 0.693).</p>` +
+        `<p>With ${post.n_games} games that could be bad luck, but opt-outs and long layoffs make bowl games harder to call.</p>`;
+    } else {
+      $("caution").innerHTML = `<h3>${icon}Caution</h3><p>Playoff games are harder to predict than regular-season games. Run the backtest to see this model's record.</p>`;
+    }
+    const rows = oddsFor(model);
+    const avg = f => { const s = rows.filter(f); return s.reduce((a, r) => a + r.p_win_title, 0) / s.length; };
+    $("seednote").innerHTML = `<h3>What a top-4 seed is worth</h3>` +
+      `<p>Seeds 1–4 skip the first round, so they need 3 wins instead of 4. If all 12 teams were equal, that alone would double the title chance: 12.5% against 6.25%.</p>` +
+      `<p>In this run seeds 1–4 average <b>${pct(avg(r => r.seed <= 4))}</b> each and seeds 5–12 average <b>${pct(avg(r => r.seed > 4))}</b>. The rest of the gap is strength: top seeds are mostly the strongest teams too.</p>`;
+  }
+
+  function entrantRows(g, slot, by) {
+    const here = HERE_COL[g.round], win = WIN_COL[g.round];
+    const list = feeding(slot).map(s => by[s]).filter(Boolean).sort((a, b) => b[win] - a[win]);
+    const shown = list.slice(0, 3), rest = list.slice(3);
+    const done = locked[g.game_id];
+    let html = shown.map(r => {
+      const cls = done ? (done === r.team ? "won" : "out") : "";
+      const herep = here && r[here] < 0.9995 ? ` <small>${pct(r[here])} here</small>` : "";
+      return `<div class="ent ${cls}"><span class="s">${r.seed}</span><span class="n">${esc(r.team)}${herep}</span><span class="w">${pct(r[win])}</span>` +
+        `<span class="mb"><i style="width:${(r[win] * 100).toFixed(1)}%"></i></span></div>`;
+    }).join("");
+    if (rest.length) html += `<div class="oth">+${rest.length} other${rest.length > 1 ? "s" : ""}: ${pct(rest.reduce((a, r) => a + r[win], 0))} combined</div>`;
+    return `<div class="side">${html}</div>`;
+  }
+
+  function renderBracket() {
+    const by = bySeed(model);
+    const qf = D.games.filter(g => g.round === "quarterfinal");
+    const order = {};
+    qf.forEach((g, i) => { order[g.game_id] = i; [g.slot_a, g.slot_b].forEach(sl => { if (sl.startsWith("winner:")) order[sl.slice(7)] = i; }); });
+    D.games.filter(g => g.round === "semifinal").forEach(g => {
+      order[g.game_id] = Math.min(...[g.slot_a, g.slot_b].map(sl => order[sl.slice(7)] ?? 99));
+    });
+    const nPairs = {};
+    (D.matchups || []).filter(r => r.model === model).forEach(r => { nPairs[r.game_id] = (nPairs[r.game_id] || 0) + 1; });
+    const card = g => {
+      const title = g.bowl || "First round";
+      const res = (run.results_detail || {})[g.game_id];
+      const where = res ? `Final: ${res.winner}${res.score ? ` ${res.score} over ${res.loser}` : " won"}` : `${fmtDate(g.date_et)} · ${g.stadium}, ${g.city}`;
+      return `<article class="gm"><header><b>${esc(title)}</b>${esc(where)}<span class="wl">Chance to win this game</span></header>${entrantRows(g, g.slot_a, by)}${entrantRows(g, g.slot_b, by)}` +
+        (nPairs[g.game_id] > 1 ? `<button type="button" class="mxlink" data-g="${esc(g.game_id)}">All ${nPairs[g.game_id]} possible matchups</button>` : "") + `</article>`;
+    };
+    const cols = ["first_round", "quarterfinal", "semifinal", "championship"].map(rd => {
+      const gs = D.games.filter(g => g.round === rd).sort((a, b) => (order[a.game_id] ?? 0) - (order[b.game_id] ?? 0));
+      let extra = "";
+      if (rd === "championship") {
+        const champs = oddsFor(model).sort((a, b) => b.p_win_title - a.p_win_title).slice(0, 4);
+        extra = `<article class="gm champ"><header><b>National champion</b>Top four chances</header><div class="side">` +
+          champs.map(r => `<div class="ent"><span class="s">${r.seed}</span><span class="n">${esc(r.team)}</span><span class="w">${pct(r.p_win_title)}</span><span class="mb"><i style="width:${(r.p_win_title * 100).toFixed(1)}%"></i></span></div>`).join("") + `</div></article>`;
+      }
+      return `<div class="col"><h3>${ROUND_NAMES[rd]}</h3><div class="cards">${gs.map(card).join("")}${extra}</div></div>`;
+    });
+    $("brk").innerHTML = cols.join("");
+  }
+
+  const gameOrder = Object.fromEntries(D.games.map((g, i) => [g.game_id, i]));
+  const gameName = g => g.bowl || `First round: ${g.slot_a.replace("seed:", "")} vs ${g.slot_b.replace("seed:", "")} seed`;
+
+  function fillFilters() {
+    const gs = D.games.map(g => `<option value="${esc(g.game_id)}">${esc(ROUND_NAMES[g.round])}: ${esc(gameName(g))}</option>`).join("");
+    $("mxgame").innerHTML = `<option value="">All games</option>` + gs;
+    $("mxteam").innerHTML = `<option value="">All teams</option>` + [...D.seeds].sort((a, b) => a.seed - b.seed).map(s => `<option value="${esc(s.team)}">${s.seed} ${esc(s.team)}</option>`).join("");
+  }
+
+  function renderMatchups() {
+    const all = (D.matchups || []).filter(r => r.model === model);
+    if (!all.length) {
+      $("mxsub").textContent = "No matchup data yet. Run python -m cfp all to add it.";
+      $("mxtab").innerHTML = "";
+      return;
+    }
+    const gSel = $("mxgame").value, tSel = $("mxteam").value;
+    const rows = all.filter(r => (!gSel || r.game_id === gSel) && (!tSel || r.team_a === tSel || r.team_b === tSel))
+      .sort((a, b) => (gameOrder[a.game_id] - gameOrder[b.game_id]) || (b.p_meet - a.p_meet));
+    $("mxsub").textContent = `${all.length} possible matchups across ${D.games.length} games (${NAMES[model] || model}). ` +
+      `"Chance it happens" is the share of the ${(run.sims || 0).toLocaleString("en-US")} simulated playoffs in which these two teams meet in that game.`;
+    const head = `<thead><tr><th class="l">Team</th><th>Wins</th><th>Wins</th><th class="l">Opponent</th><th>Chance it happens</th></tr></thead>`;
+    let body = "", last = null;
+    for (const r of rows) {
+      if (r.game_id !== last) {
+        const g = games[r.game_id], n = rows.filter(x => x.game_id === r.game_id).length;
+        body += `<tr class="gh"><th colspan="5">${esc(gameName(g))}<small class="mute">${esc(ROUND_NAMES[g.round])} · ${esc(fmtDate(g.date_et))} · ${esc(g.city)} · ${n} matchup${n > 1 ? "s" : ""}</small></th></tr>`;
+        last = r.game_id;
+      }
+      const favA = r.p_a_wins >= r.p_b_wins;
+      const aT = (r.p_a_wins * 100).toFixed(1) + "%", bT = (100 - Number((r.p_a_wins * 100).toFixed(1))).toFixed(1) + "%";
+      const home = r.a_is_home ? " <small class=\"mute\">(home)</small>" : "";
+      body += `<tr><td class="l${favA ? " fav" : ""}">${r.seed_a} ${esc(r.team_a)}${home}</td><td class="${favA ? "fav" : ""}">${aT}</td>` +
+        `<td class="${favA ? "" : "fav"}">${bT}</td><td class="l${favA ? "" : " fav"}">${r.seed_b} ${esc(r.team_b)}</td>` +
+        `<td><span class="meet">${pct(r.p_meet)}<i><b style="width:${(r.p_meet * 100).toFixed(1)}%"></b></i></span></td></tr>`;
+    }
+    $("mxtab").innerHTML = head + `<tbody>${body || `<tr><td colspan="5" class="l mute">No matchups for this game and team.</td></tr>`}</tbody>`;
+  }
+
+  function renderSeeding() {
+    const by = bySeed(model);
+    const x = n => ((n - 1) / 11 * 100).toFixed(2) + "%";
+    const rows = [...D.ratings].sort((a, b) => a.seed - b.seed);
+    $("dbrows").innerHTML = rows.map(r => {
+      const lo = Math.min(r.seed, r.elo_rank), hi = Math.max(r.seed, r.elo_rank);
+      const gap = r.seed - r.elo_rank;
+      const txt = gap === 0 ? "matches seed" : `rates ${ord(r.elo_rank)}`;
+      return `<div class="db${Math.abs(gap) >= 4 ? " hi" : ""}"><span>${r.seed} ${esc(r.team)}</span>` +
+        `<div class="dtrk" title="Seed ${r.seed}, strength rank ${r.elo_rank}"><i class="ln" style="left:${x(lo)};width:calc(${x(hi)} - ${x(lo)})"></i><i class="ring" style="left:${x(r.seed)}"></i><i class="dot" style="left:${x(r.elo_rank)}"></i></div>` +
+        `<span class="mute" style="font-size:14px">${txt}</span></div>`;
+    }).join("");
+    const big = rows.filter(r => Math.abs(r.seed - r.elo_rank) >= 4);
+    const lines = big.map(r => {
+      const peers = rows.filter(p => p.seed <= 4 && Math.abs(p.elo_now - r.elo_now) <= 30 && p.team !== r.team);
+      const peerTxt = peers.length ? ` Top seeds of similar strength (${peers.map(p => `${esc(p.team)} ${pct(by[p.seed]?.p_win_title)}`).join(", ")}) have far better title odds, because they skip a round.` : "";
+      return `<p><b>${esc(r.team)}</b> is the ${ord(r.seed)} seed but rates ${ord(r.elo_rank)} strongest, with a ${pct(by[r.seed]?.p_win_title)} title chance.${peerTxt}</p>`;
+    });
+    $("mismatch").innerHTML = `<h3>Where seed and strength disagree</h3>` + (lines.join("") || "<p>No team's seed is 4 or more places away from its strength rank.</p>") +
+      `<p class="mute">The committee seeds on results and conference titles; strength rank comes from the Elo rating, built from every game since 2012.</p>`;
+  }
+
+  function renderTable() {
+    const ms = models;
+    const head = `<thead><tr><th>Seed</th><th>Team</th><th>Strength</th>${ROUNDS.map(([, n]) => ms.map(m => `<th>${n}<br>${esc(NAMES[m] || m)}</th>`).join("")).join("")}</tr></thead>`;
+    const bys = Object.fromEntries(ms.map(m => [m, bySeed(m)]));
+    const body = [...D.seeds].sort((a, b) => (bys[model][b.seed]?.p_win_title ?? 0) - (bys[model][a.seed]?.p_win_title ?? 0)).map(s =>
+      `<tr><td>${s.seed}</td><td>${esc(s.team)}</td><td>${ord(rating[s.seed]?.elo_rank ?? 0)}</td>${ROUNDS.map(([c]) => ms.map(m => `<td>${pct(bys[m][s.seed]?.[c])}</td>`).join("")).join("")}</tr>`).join("");
+    $("rtab").innerHTML = head + `<tbody>${body}</tbody>`;
+  }
+
+  function renderRecord() {
+    const P = D.periods || {};
+    const span = p => P[p] ? `${P[p][0]}–${P[p][1]}` : "";
+    const py = bt.postseason_holdout_seasons || [];
+    const postSpan = py.length ? `${py[0]}–${py[py.length - 1]}` : span("holdout");
+    const get = (period, type) => D.summary.find(r => r.model === model && r.period === period && r.game_type === type);
+    const items = [
+      ["Regular season", `held-out, ${span("holdout")}`, get("holdout", "regular")],
+      ["Bowls and playoffs", `development, ${span("development")}`, get("development", "postseason")],
+      ["Bowls and playoffs", `held-out, ${postSpan}`, get("holdout", "postseason")],
+    ].filter(i => i[2]);
+    $("recsub").textContent = `${NAMES[model] || model}. Dashed line: a coin flip (50%).`;
+    $("accrows").innerHTML = items.map(([a, b, r]) =>
+      `<div class="acc"><span>${esc(a)}<small class="mute">${esc(b)} · ${r.n_games.toLocaleString("en-US")} games</small></span>` +
+      `<span class="trk"><i class="bar" style="width:${(r.accuracy * 100).toFixed(1)}%"></i><i class="coin"></i></span><b class="val">${pct(r.accuracy)}</b></div>`).join("");
+    const cols = [["period", "Period"], ["game_type", "Type"], ["model", "Model"], ["n_games", "Games"], ["accuracy", "Picked winner"], ["log_loss", "Log loss"], ["brier", "Brier"]];
+    $("btab").innerHTML = `<thead><tr>${cols.map(([, n]) => `<th>${n}</th>`).join("")}</tr></thead><tbody>` +
+      D.summary.map(r => `<tr><td>${esc(r.period)}</td><td>${esc(r.game_type)}</td><td>${esc(NAMES[r.model] || r.model)}</td><td>${r.n_games}</td><td>${pct(r.accuracy)}</td><td>${r.log_loss.toFixed(3)}</td><td>${r.brier.toFixed(3)}</td></tr>`).join("") + `</tbody>`;
+    const cal = (D.calibration || []).find(c => c.model === model);
+    let html = `<h3>Pulling playoff odds toward 50/50</h3>`;
+    if (cal && cal.holdout_log_loss_raw != null) {
+      const better = cal.holdout_log_loss_shrunk < cal.holdout_log_loss_raw;
+      html += `<p>One fix for weak postseason picks is to shrink every playoff game toward a coin flip. Tested fairly on held-out bowl games, it made this model's log loss go from ${cal.holdout_log_loss_raw.toFixed(3)} to ${cal.holdout_log_loss_shrunk.toFixed(3)} (${better ? "slightly better" : "slightly worse"}; lower is better).</p>`;
+    }
+    html += `<p>This page was built with the shrink <b>${run.shrink_postseason ? "on" : "off"}</b>.${run.shrink_postseason ? "" : " Run <code>python -m cfp all --shrink-postseason</code> to see the cautious version."}</p>`;
+    $("shrinknote").innerHTML = html;
+  }
+
+  function renderMeta() {
+    const bits = [
+      D.fixtures ? "Synthetic test data, not CFBD" : "Data: CollegeFootballData.com",
+      run.data_through_utc ? `completed games through ${run.data_through_utc} UTC` : "",
+      run.sims ? `${run.sims.toLocaleString("en-US")} simulated playoffs (random seed ${run.random_seed})` : "",
+      `postseason shrink ${run.shrink_postseason ? "on" : "off"}`,
+      Object.keys(locked).length ? `results locked in: ${Object.entries(locked).map(([g, w]) => `${g} ${w}`).join(", ")}` : "",
+      run.generated_utc ? `page built ${run.generated_utc} UTC` : (run.generated_local ? `page built ${run.generated_local}` : ""),
+    ].filter(Boolean);
+    $("meta").textContent = bits.join(" · ") + ".";
+  }
+
+  function renderAll() {
+    renderToggle(); renderHead(); renderOdds(); renderNotes(); renderBracket(); renderMatchups(); renderSeeding(); renderTable(); renderRecord(); renderMeta();
+  }
+
+  $("seg").addEventListener("click", e => {
+    const b = e.target.closest("button[data-m]");
+    if (!b || b.dataset.m === model) return;
+    model = b.dataset.m;
+    try { localStorage.setItem("cfp-model", model); } catch (err) {}
+    renderAll();
+    const nb = $("seg").querySelector(`[data-m="${CSS.escape(model)}"]`);
+    if (nb) nb.focus();
+  });
+
+  $("mxgame").addEventListener("change", renderMatchups);
+  $("mxteam").addEventListener("change", renderMatchups);
+  $("brk").addEventListener("click", e => {
+    const b = e.target.closest(".mxlink");
+    if (!b) return;
+    $("mxgame").value = b.dataset.g;
+    $("mxteam").value = "";
+    renderMatchups();
+    $("matchups").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+  });
+
+  const tip = $("tip");
+  function showTip(row, cx, cy) {
+    const seed = Number(row.dataset.seed);
+    const bys = models.map(m => [m, bySeed(m)[seed]]);
+    const name = bys[0][1]?.team ?? "";
+    tip.innerHTML = `<b>${esc(seed)} ${esc(name)}</b><table><thead><tr><th>Reach</th>${bys.map(([m]) => `<th>${esc(NAMES[m] || m)}</th>`).join("")}</tr></thead><tbody>` +
+      ROUNDS.map(([c, n]) => `<tr><td>${n}</td>${bys.map(([, r]) => `<td>${pct(r?.[c])}</td>`).join("")}</tr>`).join("") + `</tbody></table>`;
+    tip.style.display = "block";
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, cx + 14)) + "px";
+    tip.style.top = Math.max(8, Math.min(window.innerHeight - h - 8, cy + 14)) + "px";
+  }
+  $("orows").addEventListener("mousemove", e => { const r = e.target.closest(".orow"); if (r) showTip(r, e.clientX, e.clientY); else tip.style.display = "none"; });
+  $("orows").addEventListener("mouseleave", () => { tip.style.display = "none"; });
+  $("orows").addEventListener("focusin", e => { const r = e.target.closest(".orow"); if (r) { const b = r.getBoundingClientRect(); showTip(r, b.left + b.width * 0.4, b.bottom - 6); } });
+  $("orows").addEventListener("focusout", () => { tip.style.display = "none"; });
+
+  fillFilters();
+  renderAll();
+}
+}
+</script>
+</body>
+</html>

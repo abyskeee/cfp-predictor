@@ -1,0 +1,21 @@
+# Secrets: never commit your API key
+.env
+.env.*
+!.env.example
+*.key
+
+# Local virtual environment
+.venv/
+venv/
+
+# Cached API responses (re-downloadable, and can be large)
+data/cache/
+
+# Python build / tool files
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+
+# Generated results (GitHub Actions rebuilds them; run `python -m cfp all` locally)
+outputs/

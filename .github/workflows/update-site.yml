@@ -1,0 +1,73 @@
+# Rebuilds the results page and publishes it to GitHub Pages.
+# Runs every 6 hours (when the cached 2026 data expires), on every push to main,
+# and on demand from the Actions tab ("Run workflow").
+name: Update site
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 */6 * * *"   # 00:17, 06:17, 12:17, 18:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.15"
+          cache: pip
+
+      - name: Install
+        run: pip install -r requirements.txt pytest
+
+      - name: Tests (nothing is published if these fail)
+        run: python -m pytest -q
+
+      # Past seasons never change, so keep downloads between runs:
+      # each run then makes only ~4 API calls instead of ~32.
+      - name: Restore CFBD download cache
+        uses: actions/cache/restore@v4
+        with:
+          path: data/cache
+          key: cfbd-${{ github.run_id }}
+          restore-keys: cfbd-
+
+      - name: Run the model and build the page
+        env:
+          CFBD_API_KEY: ${{ secrets.CFBD_API_KEY }}
+        run: python -m cfp all
+
+      - name: Save CFBD download cache
+        uses: actions/cache/save@v4
+        with:
+          path: data/cache
+          key: cfbd-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: outputs/real/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

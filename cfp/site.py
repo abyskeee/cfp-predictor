@@ -1,0 +1,78 @@
+"""Build a one-file web page from the latest outputs.
+
+    python -m cfp site      (also runs automatically at the end of `simulate` and `all`)
+
+The page is plain HTML with the numbers embedded, so it opens straight from disk
+and can be hosted anywhere (a shared link, GitHub Pages, Netlify). It holds only
+finished results: no API key, no raw API data.
+"""
+
+import json
+import math
+from pathlib import Path
+
+import pandas as pd
+
+from cfp import config
+
+TEMPLATE = Path(__file__).with_name("site_template.html")
+
+
+def _records(path):
+    """CSV rows as plain dicts (NaN -> None, floats rounded), or [] if the file is missing."""
+    if not path.exists():
+        return []
+    df = pd.read_csv(path).drop(columns=["data_source"], errors="ignore")
+    rows = df.to_dict("records")
+    for row in rows:
+        for k, v in row.items():
+            if isinstance(v, float):
+                row[k] = None if math.isnan(v) else round(v, 4)
+    return rows
+
+
+def _json(path):
+    if not path.exists():
+        return {}
+    with open(path) as f:
+        return json.load(f)
+
+
+def site_data(out_dir, fixtures=False):
+    prefix = "FIXTURE_" if fixtures else ""
+    f = lambda name: out_dir / f"{prefix}{name}"
+    odds = _records(f("bracket_odds.csv"))
+    if not odds:
+        raise SystemExit(f"No simulation results in {out_dir}. Run `python -m cfp all` first.")
+    seeds = pd.read_csv(config.BRACKET_DIR / "seeds.csv")
+    games = pd.read_csv(config.BRACKET_DIR / "games.csv").fillna("")
+    games["neutral_site"] = games["neutral_site"].astype(str).str.lower() == "true"
+    return {
+        "fixtures": fixtures,
+        "periods": {"development": [config.DEV_SEASONS[1], config.DEV_SEASONS[-1]],
+                    "holdout": [config.HOLDOUT_SEASONS[0], config.HOLDOUT_SEASONS[-1]]},
+        "run": _json(f("simulation_info.json")),
+        "backtest": _json(f("model_choice.json")),
+        "seeds": seeds[["seed", "team", "record", "bid"]].to_dict("records"),
+        "games": games.drop(columns=["venue_lat", "venue_lon"]).to_dict("records"),
+        "odds": odds,
+        "first_round": _records(f("first_round_probabilities.csv")),
+        "matchups": _records(f("matchups.csv")),
+        "ratings": _records(f("playoff_team_ratings.csv")),
+        "summary": _records(f("backtest_summary.csv")),
+        "by_season": _records(f("backtest_by_season.csv")),
+        "calibration": _records(f("postseason_calibration.csv")),
+    }
+
+
+def build_site(out_dir, fixtures=False):
+    """Write <out_dir>/site/index.html and return its path."""
+    data = site_data(Path(out_dir), fixtures)
+    # "</" must not appear inside the <script> block, or a value could close it early.
+    payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+    html = TEMPLATE.read_text().replace("/*__CFP_DATA__*/null", payload, 1)
+    site_dir = Path(out_dir) / "site"
+    site_dir.mkdir(exist_ok=True)
+    path = site_dir / "index.html"
+    path.write_text(html)
+    return path

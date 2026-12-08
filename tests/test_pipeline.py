@@ -1,0 +1,184 @@
+"""Tests run on SYNTHETIC fixture data (no API key needed).  Run: python -m pytest -q"""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from cfp import config
+from cfp.bracket import MatchupModel, load_bracket, simulate, validate_bracket
+from cfp.data import attach_locations, normalize_games, usable_games
+from cfp.features import build_features
+from cfp.fixtures import make_fixture_data
+from cfp.market import american_to_implied, remove_vig
+
+PARAMS = dict(k=20.0, hfa=55.0, regress=0.33)
+
+
+@pytest.fixture(scope="module")
+def games():
+    seeds, _ = load_bracket()
+    g, teams, venues = make_fixture_data(seeds, first_season=2020, last_season=2022)
+    return usable_games(attach_locations(g, teams, venues))
+
+
+FEATURE_COLS = ["elo_home_pre", "elo_away_pre", "travel_diff_1000km", "roll_pf_diff", "roll_pa_diff"]
+
+
+def test_a_games_own_score_never_reaches_its_features(games):
+    base, _ = build_features(games, **PARAMS)
+    target = len(games) // 2
+    changed = games.copy()
+    changed.loc[target, "home_points"] += 50  # rewrite one final score
+    after, _ = build_features(changed, **PARAMS)
+    # That game and everything before it must be unchanged ...
+    pd.testing.assert_frame_equal(base.loc[:target, FEATURE_COLS], after.loc[:target, FEATURE_COLS])
+    # ... and only later games may differ.
+    assert not base.loc[target + 1:, FEATURE_COLS].equals(after.loc[target + 1:, FEATURE_COLS])
+
+
+def test_future_games_do_not_change_past_features(games):
+    full, _ = build_features(games, **PARAMS)
+    cutoff = games["kickoff_utc"].iloc[len(games) // 3]
+    early = games[games["kickoff_utc"] <= cutoff]
+    partial, _ = build_features(early, **PARAMS)
+    pd.testing.assert_frame_equal(full.loc[: len(early) - 1, FEATURE_COLS], partial[FEATURE_COLS])
+
+
+def test_real_bracket_file_is_valid():
+    seeds, games = load_bracket()
+    assert validate_bracket(seeds, games) == []
+
+
+def test_validation_catches_a_wrong_path():
+    seeds, games = load_bracket()
+    bad = games.copy()
+    bad.loc[bad["game_id"] == "QF_PEACH", "slot_b"] = "winner:R1_7v10"
+    assert validate_bracket(seeds, bad)
+
+
+def test_simulation_probabilities_add_up(games):
+    seeds, bracket = load_bracket()
+    _, state = build_features(games, **PARAMS)
+    coords = {r.team: (r.campus_lat, r.campus_lon) for r in seeds.itertuples()}
+    first, odds = simulate(seeds, bracket, MatchupModel("elo", state, coords, 55.0), n_sims=2000, seed=1)
+    assert odds["p_win_title"].sum() == pytest.approx(1.0)
+    assert odds["p_reach_final"].sum() == pytest.approx(2.0)
+    assert odds["p_reach_semifinal"].sum() == pytest.approx(4.0)
+    assert odds["p_reach_quarterfinal"].sum() == pytest.approx(8.0)
+    assert np.allclose(first["p_home_win"] + first["p_away_win"], 1.0)
+    # Same seed -> same answer
+    _, again = simulate(seeds, bracket, MatchupModel("elo", state, coords, 55.0), n_sims=2000, seed=1)
+    pd.testing.assert_frame_equal(odds, again)
+
+
+def test_vig_removal():
+    raw_home, raw_away = american_to_implied([-150])[0], american_to_implied([130])[0]
+    assert raw_home + raw_away > 1  # bookmaker margin present
+    p = remove_vig(raw_home, raw_away)
+    assert p == pytest.approx(0.6 / (0.6 + 100 / 230))
+
+
+def test_normalize_handles_camel_and_snake_case():
+    camel = {"id": 1, "season": 2024, "week": 1, "seasonType": "regular",
+             "startDate": "2024-08-31T16:00:00.000Z", "completed": True, "neutralSite": False,
+             "homeTeam": "A", "awayTeam": "B", "homePoints": 21, "awayPoints": 14}
+    snake = {"id": 2, "season": 2024, "week": 1, "season_type": "regular",
+             "start_date": "2024-08-31T16:00:00.000Z", "completed": True, "neutral_site": True,
+             "home_team": "C", "away_team": "D", "home_points": 7, "away_points": 10}
+    df = normalize_games([camel, snake])
+    assert df["home_team"].tolist() == ["A", "C"]
+    assert df["neutral_site"].tolist() == [False, True]
+    assert df["kickoff_utc"].notna().all()
+
+
+def test_finished_games_are_locked_in(games):
+    seeds, bracket = load_bracket()
+    _, state = build_features(games, **PARAMS)
+    coords = {r.team: (r.campus_lat, r.campus_lon) for r in seeds.itertuples()}
+    model = MatchupModel("elo", state, coords, 55.0)
+    first, odds = simulate(seeds, bracket, model, n_sims=1000, seed=1, results={"R1_8v9": "Indiana"})
+    odds = odds.set_index("team")
+    assert odds.loc["Indiana", "p_reach_quarterfinal"] == 1.0
+    assert odds.loc["BYU", "p_reach_quarterfinal"] == 0.0
+
+
+def test_shrink_pulls_toward_even_and_stays_symmetric():
+    from cfp.models import fit_shrink, shrink_prob
+    p = np.array([0.1, 0.3, 0.5, 0.8, 0.95])
+    assert np.allclose(shrink_prob(p, 1.0), p)
+    assert np.allclose(shrink_prob(p, 0.0), 0.5)
+    half = shrink_prob(p, 0.5)
+    assert np.all(np.abs(half - 0.5) <= np.abs(p - 0.5))
+    assert np.allclose(shrink_prob(1 - p, 0.5), 1 - half)
+    # coin-flip outcomes regardless of the prediction -> best shrink is near 0
+    y = np.tile([0, 1], 50)
+    assert fit_shrink(y, np.where(y == 1, 0.3, 0.7)) == 0.0
+
+
+def test_shrunk_model_gives_underdogs_more_title_chance(games):
+    seeds, bracket = load_bracket()
+    _, state = build_features(games, **PARAMS)
+    coords = {r.team: (r.campus_lat, r.campus_lon) for r in seeds.itertuples()}
+    _, raw = simulate(seeds, bracket, MatchupModel("elo", state, coords, 55.0), n_sims=4000, seed=1)
+    _, shr = simulate(seeds, bracket, MatchupModel("elo", state, coords, 55.0, shrink=0.5),
+                      n_sims=4000, seed=1)
+    raw, shr = raw.set_index("team")["p_win_title"], shr.set_index("team")["p_win_title"]
+    assert shr.max() < raw.max()  # the favourite's edge shrinks
+    assert abs(shr.sum() - 1) < 1e-9
+
+
+def test_site_builds_one_safe_file(games, tmp_path):
+    import json
+    from cfp.site import TEMPLATE, build_site
+    seeds, _ = load_bracket()
+    pd.DataFrame([{"data_source": "X", "model": "elo", "seed": s, "team": t, "p_reach_quarterfinal": 1.0,
+                   "p_reach_semifinal": 0.5, "p_reach_final": 0.25, "p_win_title": 1 / 12}
+                  for s, t in zip(seeds["seed"], seeds["team"])]).to_csv(tmp_path / "bracket_odds.csv", index=False)
+    (tmp_path / "simulation_info.json").write_text(json.dumps({"sims": 10, "note": "</script><b>x"}))
+    html = build_site(tmp_path).read_text()
+    assert "/*__CFP_DATA__*/null" in TEMPLATE.read_text() and "/*__CFP_DATA__*/null" not in html
+    assert html.count("</script>") == TEMPLATE.read_text().count("</script>")  # data can't close the script
+    assert "Boise State" in html
+
+
+def test_matchups_cover_every_simulation(games):
+    seeds, bracket = load_bracket()
+    _, state = build_features(games, **PARAMS)
+    coords = {r.team: (r.campus_lat, r.campus_lon) for r in seeds.itertuples()}
+    first, odds, pairs = simulate(seeds, bracket, MatchupModel("elo", state, coords, 55.0),
+                                  n_sims=3000, seed=1, with_matchups=True)
+    per_game = pairs.groupby("game_id")["p_meet"].sum()
+    assert len(per_game) == len(bracket) and np.allclose(per_game, 1.0)
+    assert np.allclose(pairs["p_a_wins"] + pairs["p_b_wins"], 1.0)
+    r1 = pairs[pairs["round"] == "first_round"].set_index("game_id")["p_a_wins"]
+    assert np.allclose(r1.sort_index(), first.set_index("game_id")["p_home_win"].sort_index())
+    assert (pairs.groupby("game_id").size()["FINAL"]) <= 36
+
+
+def _cfbd_row(home, away, hp, ap, when, season_type="postseason"):
+    return {"season": config.CURRENT_SEASON, "season_type": season_type, "completed": True,
+            "home_team": home, "away_team": away, "home_points": hp, "away_points": ap,
+            "kickoff_utc": pd.Timestamp(when, tz="UTC")}
+
+
+def test_finished_playoff_games_are_read_from_cfbd():
+    from cfp.bracket import results_from_cfbd
+    seeds, bracket = load_bracket()
+    cfbd = pd.DataFrame([
+        _cfbd_row("BYU", "Indiana", 24, 31, "2026-12-19 01:00"),       # R1, 8pm ET Dec 18
+        _cfbd_row("Georgia", "Indiana", 20, 27, "2027-01-01 21:00"),   # Peach Bowl QF, Indiana as away
+        _cfbd_row("Texas", "Boise State", 35, 10, "2026-10-01 18:00", "regular"),  # not postseason
+        _cfbd_row("Miami", "Texas Tech", 14, 17, "2026-11-01 18:00"),  # wrong date for R1
+    ])
+    found, notes = results_from_cfbd(seeds, bracket, cfbd)
+    assert found["R1_8v9"]["winner"] == "Indiana" and found["R1_8v9"]["score"] == "31-24"
+    assert found["QF_PEACH"]["winner"] == "Indiana"
+    assert set(found) == {"R1_8v9", "QF_PEACH"} and not notes
+
+
+def test_results_csv_overrides_cfbd(capsys):
+    from cfp.cli import combine_results
+    auto = {"R1_8v9": {"winner": "Indiana", "loser": "BYU", "score": "31-24", "date": "2026-12-18"}}
+    results, detail = combine_results({"R1_8v9": "BYU"}, auto, [])
+    assert results == {"R1_8v9": "BYU"} and detail["R1_8v9"]["source"] == "results.csv"
+    assert "WARNING" in capsys.readouterr().out
