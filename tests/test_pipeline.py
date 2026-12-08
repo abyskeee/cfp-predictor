@@ -182,3 +182,39 @@ def test_results_csv_overrides_cfbd(capsys):
     results, detail = combine_results({"R1_8v9": "BYU"}, auto, [])
     assert results == {"R1_8v9": "BYU"} and detail["R1_8v9"]["source"] == "results.csv"
     assert "WARNING" in capsys.readouterr().out
+
+
+def _whatif_inputs():
+    seeds, bracket = load_bracket()
+    g, teams, venues = make_fixture_data(seeds, first_season=2021, last_season=2022)
+    done = usable_games(attach_locations(g, teams, venues))
+    teams = teams.assign(stadium="Fixture Field", city="Somewhere, ST")
+    rated = set(done["home_team"]) | set(done["away_team"])
+    return seeds, bracket, teams, rated, done
+
+
+def test_whatif_new_host_moves_the_first_round_game():
+    from cfp.scenario import apply_swaps
+    seeds, bracket, teams, rated, done = _whatif_inputs()
+    new = "Fixture FBS 001"
+    s2, g2, desc, changed = apply_swaps(seeds, bracket, [("texas", new)], teams, rated, done)  # any case
+    assert s2.set_index("seed").loc[5, "team"] == new and changed == {5}
+    assert not validate_bracket(s2, g2)  # still a valid bracket: venue is the new host's campus
+    r1 = g2.set_index("game_id").loc["R1_5v12"]
+    assert r1["stadium"] == "Fixture Field" and r1["venue_lat"] == teams.set_index("team").loc[new, "lat"]
+    assert seeds.set_index("seed").loc[5, "team"] == "Texas"  # the real bracket is not modified
+
+
+def test_whatif_trade_and_bad_names():
+    from cfp.scenario import apply_swaps, keep_results
+    seeds, bracket, teams, rated, done = _whatif_inputs()
+    s2, g2, _, changed = apply_swaps(seeds, bracket, [("BYU", "Indiana")], teams, rated, done)
+    by_seed = s2.set_index("seed")["team"]
+    assert by_seed[8] == "Indiana" and by_seed[9] == "BYU" and changed == {8, 9}
+    assert not validate_bracket(s2, g2)
+    kept, dropped = keep_results({"R1_8v9": "Indiana", "R1_5v12": "Texas"}, g2, changed)
+    assert kept == {"R1_5v12": "Texas"} and dropped == ["R1_8v9"]
+    with pytest.raises(SystemExit, match="Did you mean"):
+        apply_swaps(seeds, bracket, [("Boise State", "Fixture FBS 1")], teams, rated, done)
+    with pytest.raises(SystemExit, match="not in the bracket"):
+        apply_swaps(seeds, bracket, [("Alabama", "Indiana")], teams, rated, done)

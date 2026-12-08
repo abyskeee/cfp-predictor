@@ -60,6 +60,8 @@ def normalize_teams(raw_teams):
             "classification": _pick(t, "classification", "division"),
             "lat": _pick(loc, "latitude"),
             "lon": _pick(loc, "longitude"),
+            "stadium": _pick(loc, "name"),
+            "city": ", ".join(x for x in [_pick(loc, "city"), _pick(loc, "state")] if x) or None,
         })
     return pd.DataFrame(rows).drop_duplicates("team")
 

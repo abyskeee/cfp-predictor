@@ -50,6 +50,25 @@ Options: `--sims 50000`, `--seed 7`, `--refresh` (ignore the cache and re-downlo
 The first real run makes about 32 API calls: 2 per season for 2012–2026, plus `/teams` and `/venues`.
 After that, past seasons come from `data/cache/`. Cached 2026 responses expire after 6 hours.
 
+## What-if brackets
+
+```bash
+python -m cfp simulate --swap "Boise State=USC"                  # USC takes Boise State's spot
+python -m cfp simulate --swap "Texas=USC"                        # USC as the 5 seed hosts at the Coliseum
+python -m cfp simulate --swap "BYU=Indiana"                      # two bracket teams trade seeds
+python -m cfp simulate --swap "Boise State=USC" --swap "Iowa=Ohio State"   # several at once
+```
+
+`"A=B"` puts team B in team A's spot; if B is already in the bracket, the two trade places.
+Any team with games in the data can be used, with its current rating, campus location and 2026 record.
+A new 5–8 seed hosts its first-round game at its own stadium. Names follow CollegeFootballData.com
+(common nicknames like "Southern Cal" and "Miami (FL)" also work; a misspelling gets suggestions).
+
+The run prints every team's title odds in the real bracket next to the what-if one, using the same random seed.
+Everything goes to `outputs/real/whatif/<scenario>/`, including `comparison.csv` and a what-if web page
+(`site/index.html`) with a banner and each team's change. The real results and the public site are not touched.
+Finished playoff games that involve a swapped spot are ignored in the what-if.
+
 ## Rerunning before kickoff
 
 ```bash

@@ -25,6 +25,8 @@ from cfp.data import attach_locations, coverage_report, fetch_real_data, usable_
 from cfp.features import build_features
 from cfp.fixtures import FIXTURE_LABEL, make_fixture_data
 from cfp.models import make_logreg, tune_elo
+from cfp.scenario import apply_swaps, keep_results, parse_swaps
+from cfp.scenario import slug as scenario_slug
 from cfp.site import build_site
 
 
@@ -214,6 +216,21 @@ def cmd_simulate(run, prepared=None, info=None):
         for note in check_against_cfbd(seeds, bracket_games, games):
             print("  " + note)
 
+    info = info or load_backtest_info(run)
+    base_dir = run.out_dir
+    base_seeds, base_games = seeds, bracket_games
+    swaps = parse_swaps(getattr(run.args, "swap", None))
+    finished = usable_games(games)
+    played = set(finished["home_team"]) | set(finished["away_team"])
+    scenario = None
+    if swaps:
+        seeds, bracket_games, descriptions, changed = apply_swaps(
+            seeds, bracket_games, swaps, teams, played, finished)
+        problems = validate_bracket(seeds, bracket_games)
+        if problems:
+            sys.exit("The what-if bracket failed validation:\n  " + "\n  ".join(problems))
+        scenario = {"description": descriptions, "changed_seeds": sorted(changed)}
+        print("\n" + "=" * 78 + "\n WHAT-IF BRACKET: " + "; ".join(descriptions) + "\n" + "=" * 78)
     done, feats, state, best = prepared or features_with_tuned_elo(run)
     missing = [t for t in seeds["team"] if t not in state.elo]
     if missing:
@@ -226,13 +243,8 @@ def cmd_simulate(run, prepared=None, info=None):
                           "coefficient_per_std": logreg[-1].coef_[0]})
     run.write(coefs, "logreg_coefficients")
 
-    coords = {r.team: (r.campus_lat, r.campus_lon) for r in seeds.itertuples()}
-    cfbd_coords = teams.set_index("team")[["lat", "lon"]].dropna()
-    for t in coords:  # prefer CFBD home-stadium coordinates when present
-        if t in cfbd_coords.index:
-            coords[t] = tuple(cfbd_coords.loc[t])
+    cfbd_coords = teams.drop_duplicates("team").set_index("team")[["lat", "lon"]].dropna()
 
-    info = info or load_backtest_info(run)
     primary = (info or {}).get("primary_model", "logreg")
     shrink = {"elo": 1.0, "logreg": 1.0}
     if run.args.shrink_postseason:
@@ -241,29 +253,46 @@ def cmd_simulate(run, prepared=None, info=None):
                      "(or `python -m cfp all --shrink-postseason`).")
         shrink = info["postseason_shrink"]
 
-    results, results_detail = combine_results(load_results(), *results_from_cfbd(seeds, bracket_games, games))
-    first_frames, odds_frames, matchup_frames = [], [], []
-    for kind in ["elo", "logreg"]:
-        model = MatchupModel(kind, state, coords, best["hfa"], logreg, shrink=shrink[kind])
-        first, odds, pairs = simulate(seeds, bracket_games, model, run.args.sims, run.args.seed, results,
-                                      with_matchups=True)
-        pairs.insert(0, "model", kind)
-        pairs.insert(1, "postseason_shrink", shrink[kind])
-        matchup_frames.append(pairs)
-        first.insert(0, "model", kind)
-        odds.insert(0, "model", kind)
-        first.insert(1, "postseason_shrink", shrink[kind])
-        odds.insert(1, "postseason_shrink", shrink[kind])
-        first_frames.append(first)
-        odds_frames.append(odds)
-    first = pd.concat(first_frames, ignore_index=True)
-    odds = pd.concat(odds_frames, ignore_index=True)
+    results, results_detail = combine_results(load_results(), *results_from_cfbd(base_seeds, base_games, games))
+    base_results = results
+    if scenario:
+        results, dropped = keep_results(results, bracket_games, set(scenario["changed_seeds"]))
+        results_detail = {g: d for g, d in results_detail.items() if g in results}
+        if dropped:
+            print(f"  What-if: ignoring finished games that involve the swapped spots: {', '.join(dropped)}")
+
+    def run_models(seeds, bracket_games, results):
+        coords = {r.team: (r.campus_lat, r.campus_lon) for r in seeds.itertuples()}
+        for t in coords:  # prefer CFBD home-stadium coordinates when present
+            if t in cfbd_coords.index:
+                coords[t] = tuple(cfbd_coords.loc[t])
+        frames = {"first": [], "odds": [], "pairs": []}
+        for kind in ["elo", "logreg"]:
+            model = MatchupModel(kind, state, coords, best["hfa"], logreg, shrink=shrink[kind])
+            out = simulate(seeds, bracket_games, model, run.args.sims, run.args.seed, results, with_matchups=True)
+            for name, df in zip(frames, out):
+                df.insert(0, "model", kind)
+                df.insert(1, "postseason_shrink", shrink[kind])
+                frames[name].append(df)
+        return [pd.concat(frames[k], ignore_index=True) for k in frames]
+
+    first, odds, matchups = run_models(seeds, bracket_games, results)
+    comparison = None
+    if scenario:
+        _, base_odds, _ = run_models(base_seeds, base_games, base_results)
+        comparison = compare_odds(base_odds, odds)
+        real, now = base_seeds.set_index("seed")["team"], seeds.set_index("seed")["team"]
+        run.out_dir = base_dir / "whatif" / scenario_slug([(real[s], now[s]) for s in sorted(scenario["changed_seeds"])])
+        run.out_dir.mkdir(parents=True, exist_ok=True)
+        run.write(comparison, "comparison")
+        seeds.to_csv(run.out_dir / "bracket_seeds.csv", index=False)
+        bracket_games.to_csv(run.out_dir / "bracket_games.csv", index=False)
     ratings = pd.DataFrame({"seed": seeds["seed"], "team": seeds["team"],
                             "elo_now": [state.elo[t] for t in seeds["team"]]})
     ratings["elo_rank"] = ratings["elo_now"].rank(ascending=False, method="min").astype(int)
     run.write(first, "first_round_probabilities")
     run.write(odds, "bracket_odds")
-    run.write(pd.concat(matchup_frames, ignore_index=True), "matchups")
+    run.write(matchups, "matchups")
     run.write(ratings, "playoff_team_ratings")
     with open(run.out_dir / (("FIXTURE_" if run.fixtures else "") + "simulation_info.json"), "w") as f:
         json.dump({
@@ -275,6 +304,7 @@ def cmd_simulate(run, prepared=None, info=None):
             "shrink_postseason": bool(run.args.shrink_postseason), "shrink": shrink,
             "results_locked": results,
             "results_detail": results_detail,
+            "scenario": scenario,
         }, f, indent=2)
 
     print(f"\n{run.args.sims:,} simulated brackets, seed {run.args.seed}. "
@@ -313,9 +343,33 @@ def cmd_simulate(run, prepared=None, info=None):
         print(f"Seed vs. strength: {r.team} is the {r.seed} seed but rates {ordinal(r.elo_rank)} "
               f"strongest ({side} than its seed).")
 
+    if comparison is not None:
+        c = comparison[comparison["model"] == primary].sort_values("whatif_p_win_title", ascending=False, na_position="last")
+        print("\nTitle odds, real bracket vs. what-if:")
+        print(pd.DataFrame({
+            "Team": c["team"],
+            "Seed (real)": c["real_seed"].map(lambda x: "out" if pd.isna(x) else int(x)),
+            "Seed (what-if)": c["whatif_seed"].map(lambda x: "out" if pd.isna(x) else int(x)),
+            "Real bracket": c["real_p_win_title"].map(lambda x: "-" if pd.isna(x) else pct(x)),
+            "What-if": c["whatif_p_win_title"].map(lambda x: "-" if pd.isna(x) else pct(x)),
+            "Change": c["change_points"].map(lambda x: "" if pd.isna(x) else ("0.0 pts" if abs(x) < 0.05 else f"{x:+.1f} pts")),
+        }).to_string(index=False))
+
     print_postseason_caution(info, primary, run.args.shrink_postseason)
     print(f"\nCSV files written to {run.out_dir}/")
-    print(f"Web page written to {build_site(run.out_dir, run.fixtures)}")
+    print(f"Web page written to {build_site(run.out_dir, run.fixtures, backtest_dir=base_dir)}")
+    if scenario:
+        print("(What-if results stay in their own folder; the real results and site are unchanged.)")
+
+
+def compare_odds(base, whatif):
+    """Title odds per team and model in the real and what-if brackets (teams in either)."""
+    cols = ["model", "team", "seed", "p_win_title"]
+    m = base[cols].merge(whatif[cols], on=["model", "team"], how="outer", suffixes=("_real", "_whatif"))
+    m = m.rename(columns={"seed_real": "real_seed", "seed_whatif": "whatif_seed",
+                          "p_win_title_real": "real_p_win_title", "p_win_title_whatif": "whatif_p_win_title"})
+    m["change_points"] = (m["whatif_p_win_title"].fillna(0) - m["real_p_win_title"].fillna(0)) * 100
+    return m
 
 
 def print_postseason_caution(info, primary, shrink_on):
@@ -351,10 +405,15 @@ def main(argv=None):
     parser.add_argument("--refresh", action="store_true", help="ignore the cache and re-download")
     parser.add_argument("--sims", type=int, default=config.N_SIMS)
     parser.add_argument("--seed", type=int, default=config.RANDOM_SEED)
+    parser.add_argument("--swap", action="append", metavar='"IN BRACKET=NEW TEAM"',
+                        help='what-if: put NEW TEAM in that team\'s spot, e.g. --swap "Boise State=USC" '
+                             "(simulate only; repeat for several swaps)")
     parser.add_argument("--shrink-postseason", action="store_true",
                         help="pull playoff win probabilities toward 50/50, by an amount fitted on past postseasons")
     args = parser.parse_args(argv)
 
+    if args.swap and args.command != "simulate":
+        parser.error('--swap works with the simulate command: python -m cfp simulate --swap "Boise State=USC"')
     run = Run(args)
     run.banner()
     if args.command == "fetch":

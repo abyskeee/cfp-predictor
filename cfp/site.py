@@ -38,36 +38,42 @@ def _json(path):
         return json.load(f)
 
 
-def site_data(out_dir, fixtures=False):
+def site_data(out_dir, fixtures=False, backtest_dir=None):
+    """Everything the page shows. A what-if folder keeps its own bracket and odds,
+    but the model's track record comes from `backtest_dir` (the main results)."""
     prefix = "FIXTURE_" if fixtures else ""
     f = lambda name: out_dir / f"{prefix}{name}"
+    b = lambda name: Path(backtest_dir or out_dir) / f"{prefix}{name}"
     odds = _records(f("bracket_odds.csv"))
     if not odds:
         raise SystemExit(f"No simulation results in {out_dir}. Run `python -m cfp all` first.")
-    seeds = pd.read_csv(config.BRACKET_DIR / "seeds.csv")
-    games = pd.read_csv(config.BRACKET_DIR / "games.csv").fillna("")
+    bracket = lambda name: out_dir / f"bracket_{name}" if (out_dir / f"bracket_{name}").exists() \
+        else config.BRACKET_DIR / name
+    seeds = pd.read_csv(bracket("seeds.csv"))
+    games = pd.read_csv(bracket("games.csv")).fillna("")
     games["neutral_site"] = games["neutral_site"].astype(str).str.lower() == "true"
     return {
         "fixtures": fixtures,
         "periods": {"development": [config.DEV_SEASONS[1], config.DEV_SEASONS[-1]],
                     "holdout": [config.HOLDOUT_SEASONS[0], config.HOLDOUT_SEASONS[-1]]},
         "run": _json(f("simulation_info.json")),
-        "backtest": _json(f("model_choice.json")),
+        "backtest": _json(b("model_choice.json")),
         "seeds": seeds[["seed", "team", "record", "bid"]].to_dict("records"),
         "games": games.drop(columns=["venue_lat", "venue_lon"]).to_dict("records"),
         "odds": odds,
         "first_round": _records(f("first_round_probabilities.csv")),
         "matchups": _records(f("matchups.csv")),
         "ratings": _records(f("playoff_team_ratings.csv")),
-        "summary": _records(f("backtest_summary.csv")),
-        "by_season": _records(f("backtest_by_season.csv")),
-        "calibration": _records(f("postseason_calibration.csv")),
+        "summary": _records(b("backtest_summary.csv")),
+        "by_season": _records(b("backtest_by_season.csv")),
+        "calibration": _records(b("postseason_calibration.csv")),
+        "comparison": _records(f("comparison.csv")),
     }
 
 
-def build_site(out_dir, fixtures=False):
+def build_site(out_dir, fixtures=False, backtest_dir=None):
     """Write <out_dir>/site/index.html and return its path."""
-    data = site_data(Path(out_dir), fixtures)
+    data = site_data(Path(out_dir), fixtures, backtest_dir)
     # "</" must not appear inside the <script> block, or a value could close it early.
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     html = TEMPLATE.read_text().replace("/*__CFP_DATA__*/null", payload, 1)

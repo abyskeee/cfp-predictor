@@ -58,6 +58,7 @@ small,.mute{color:var(--mute)}
 .trk .bar{position:absolute;left:0;top:2px;bottom:2px;background:var(--g);border-radius:0 4px 4px 0}
 .trk .tick{position:absolute;top:-2px;bottom:-2px;width:3px;margin-left:-1.5px;background:var(--o);border-radius:2px;box-shadow:0 0 0 2px var(--bg)}
 .val{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.val .dl{display:block;font-weight:400;font-size:13px;color:var(--mute)}
 .axis{display:grid;grid-template-columns:2.2em minmax(7em,11em) minmax(0,1fr) 4.2em;gap:10px;font-size:13px;color:var(--mute)}
 .axis .sc{position:relative;height:18px}
 .axis .sc span{position:absolute;transform:translateX(-50%);white-space:nowrap}
@@ -137,6 +138,7 @@ code{font-size:14px;overflow-wrap:anywhere}
 </head>
 <body>
 <div class="fx" id="fx" hidden>Synthetic test data. These numbers are made up to test the code; they are not real predictions.</div>
+<div class="fx" id="wi" hidden></div>
 <header class="band top">
  <div class="wrap">
   <div class="head">
@@ -264,6 +266,11 @@ if (!D) {
   const other = () => models.find(m => m !== model);
 
   if (D.fixtures) $("fx").hidden = false;
+  if (run.scenario) {
+    $("wi").hidden = false;
+    $("wi").textContent = `What-if bracket: ${run.scenario.description.join("; ")}. Not the real bracket. Changes are shown against the real one.`;
+  }
+  const changeFor = (m, team) => (D.comparison || []).find(c => c.model === m && c.team === team);
 
   function feeding(slot) {
     const [kind, v] = slot.split(":");
@@ -294,6 +301,13 @@ if (!D) {
     $("figs").innerHTML = figs.map(([b, s]) => `<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
   }
 
+  function delta(team) {
+    const c = changeFor(model, team);
+    if (!c || c.change_points == null) return "";
+    const v = c.change_points, txt = Math.abs(v) < 0.05 ? "±0.0" : (v > 0 ? "+" : "−") + Math.abs(v).toFixed(1);
+    return `<small class="dl" title="Change from the real bracket, in percentage points">${c.real_seed == null ? "new" : txt}</small>`;
+  }
+
   function renderOdds() {
     const rows = oddsFor(model).sort((a, b) => b.p_win_title - a.p_win_title);
     const alt = other(), altBy = alt ? bySeed(alt) : {};
@@ -309,8 +323,10 @@ if (!D) {
       return `<div class="orow" tabindex="0" data-seed="${r.seed}"><span class="sd">${r.seed}</span>` +
         `<span class="tm">${esc(r.team)}<small>${esc(s.record)} · ${esc(s.bid)}</small></span>` +
         `<span class="trk"><i class="bar" style="width:${x(r.p_win_title)}"></i>${a ? `<i class="tick" style="left:${x(a.p_win_title)}"></i>` : ""}</span>` +
-        `<b class="val">${pct(r.p_win_title)}</b></div>`;
+        `<b class="val">${pct(r.p_win_title)}${delta(r.team)}</b></div>`;
     }).join("");
+    const out = (D.comparison || []).filter(c => c.model === model && c.whatif_seed == null);
+    if (out.length) $("orows").insertAdjacentHTML("beforeend", out.map(c => `<p class="mute" style="font-size:14px;margin:8px 0 0">${esc(c.team)} (real ${c.real_seed} seed, ${pct(c.real_p_win_title)} title chance) is out of this bracket.</p>`).join(""));
   }
 
   function renderNotes() {
