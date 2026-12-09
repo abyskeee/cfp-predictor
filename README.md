@@ -51,6 +51,18 @@ Options: `--sims 50000`, `--seed 7`, `--refresh` (ignore the cache and re-downlo
 The first real run makes about 32 API calls: 2 per season for 2012–2026, plus `/teams` and `/venues`.
 After that, past seasons come from `data/cache/`. Cached 2026 responses expire after 6 hours.
 
+## Your bracket vs. the model
+
+The page's "Your bracket vs. the model" section lets visitors pick a winner for all 11 games and compares them with
+the model's bracket (the favourite in every game): expected points (1/2/4/8 per round, 28 in all), best possible
+score, the champion pick's title chance, the chance every pick is right, and a list of disagreements. Once games are
+played it shows points so far and marks each pick right or wrong. A pick made after a game is decided earns nothing.
+
+Picks are saved in the visitor's browser (localStorage), so they come back on every visit on that device. Copy link
+puts the picks in the address (`#picks-…`, one character per game) to open them on another device or share them;
+a shared link opens read-only with an option to save it. There is no server, so nothing is collected.
+The model's bracket is re-picked until the first game is decided, then saved alongside the visitor's picks.
+
 ## What-if brackets
 
 **On the web page:** the "What if a different team were in?" section lets anyone pick a playoff spot and type any FBS team

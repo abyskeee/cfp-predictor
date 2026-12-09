@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CFP Title Odds</title>
-<meta name="description" content="A results page for a 2026-27 College Football Playoff prediction model. It shows each team's simulated chance to win the title, a bracket with the odds of advancing in every game, a filterable list of every possible matchup with each side's win chance, seed versus team strength, and how accurate the model has been on past games. Turf-green header, ruled tables and bar charts; switch between an Elo model and a logistic regression. Includes an upset tracker and a what-if tool to put any FBS team into a playoff spot and re-simulate. Also called a playoff bracket forecast or title odds tracker.">
+<meta name="description" content="A results page for a 2026-27 College Football Playoff prediction model. It shows each team's simulated chance to win the title, a bracket with the odds of advancing in every game, a filterable list of every possible matchup with each side's win chance, seed versus team strength, and how accurate the model has been on past games. Turf-green header, ruled tables and bar charts; switch between an Elo model and a logistic regression. Includes a build-your-own bracket to compare with the model, an upset tracker and a what-if tool to put any FBS team into a playoff spot and re-simulate. Also called a playoff bracket forecast or title odds tracker.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
@@ -151,6 +151,27 @@ input:focus-visible,.btn:focus-visible,.wirm:focus-visible,.wireset:focus-visibl
 .bigfig{font:700 clamp(30px,4vw,40px)/1 "Barlow Condensed",sans-serif;display:block;margin:4px 0 2px}
 .upbar{display:inline-block;width:60px;height:6px;background:color-mix(in srgb,var(--o) 25%,transparent);border-radius:3px;overflow:hidden;vertical-align:middle;margin-left:8px}
 .upbar i{display:block;height:100%;background:var(--o)}
+.mygrid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start;margin-top:16px}
+.mygrid aside{position:sticky;top:16px}
+.mybrk{margin-top:0}
+.pk{display:grid;grid-template-columns:1.6em minmax(0,1fr) auto;gap:6px;align-items:center;width:100%;min-height:44px;padding:6px 8px;margin:4px 0;font:500 15px Barlow,sans-serif;text-align:left;color:var(--ink);background:var(--card);border:1px solid var(--rule);border-radius:6px;cursor:pointer}
+.pk:hover{border-color:var(--g)}
+.pk:focus-visible{outline:3px solid var(--g);outline-offset:1px}
+.pk[aria-pressed=true]{background:var(--g);border-color:var(--g);color:light-dark(#fff,#0c1711);font-weight:600}
+.pk[aria-pressed=true] .s,.pk[aria-pressed=true] small{color:inherit}
+.pk:disabled{cursor:default;opacity:.55}
+.pk .s{color:var(--mute);font-weight:600;text-align:right}
+.pk .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk small{color:var(--mute);font-size:12px;white-space:nowrap}
+.pk.tbd{color:var(--mute);font-style:italic}
+.gm .res{font-size:13px;font-weight:600;margin-top:4px}
+.gm .res.ok{color:var(--g)}
+.gm .res.bad{color:var(--warnk)}
+.vs{display:grid;grid-template-columns:auto repeat(2,minmax(0,1fr));gap:4px 14px;font-variant-numeric:tabular-nums;margin:8px 0 14px;align-items:baseline}
+.vs b{font:700 clamp(26px,3vw,34px)/1 "Barlow Condensed",sans-serif}
+.vs span{color:var(--mute);font-size:14px}
+#mylink{width:100%;margin-top:6px}
+@media(max-width:900px){.mygrid{grid-template-columns:minmax(0,1fr)}.mygrid aside{position:static}}
 details{margin-top:18px}
 summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 #tip{position:fixed;z-index:9;pointer-events:none;background:var(--card);color:var(--ink);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.18);display:none;min-width:15em}
@@ -217,7 +238,25 @@ code{font-size:14px;overflow-wrap:anywhere}
  </div>
 </section>
 
-<section class="band alt" id="upsets">
+<section class="band alt" id="mine" hidden>
+ <div class="wrap">
+  <h2>Your bracket vs. the model</h2>
+  <p class="mute" id="mysub">Click a winner for every game. Your picks are saved in this browser; use Copy link to open them on another device or share them.</p>
+  <div class="mygrid">
+   <div class="brk mybrk" id="mybrk"></div>
+   <aside>
+    <div class="note" id="myscore"></div>
+    <div class="wibtns" style="margin-bottom:12px"><button type="button" class="btn" id="myfill">Fill the rest with the model's picks</button><button type="button" class="btn ghost" id="mycopy">Copy link</button><button type="button" class="btn ghost" id="myclear">Clear</button></div>
+    <p id="mystatus" role="status" class="mute"></p>
+    <input id="mylink" readonly hidden aria-label="Link to your bracket">
+   </aside>
+  </div>
+  <h3 style="margin-top:28px">Where you and the model disagree</h3>
+  <div id="mydiff"></div>
+ </div>
+</section>
+
+<section class="band" id="upsets">
  <div class="wrap">
   <h2>Upset tracker</h2>
   <p class="mute">A <b>seed upset</b> is a win by the worse seed. A <b>model upset</b> is a win by the team the model gave less than a 50% chance before kickoff.</p>
@@ -236,7 +275,7 @@ code{font-size:14px;overflow-wrap:anywhere}
  </div>
 </section>
 
-<section class="band" id="matchups">
+<section class="band alt" id="matchups">
  <div class="wrap">
   <h2>Every possible matchup</h2>
   <p class="mute" id="mxsub"></p>
@@ -248,7 +287,7 @@ code{font-size:14px;overflow-wrap:anywhere}
  </div>
 </section>
 
-<section class="band alt" id="seeding">
+<section class="band" id="seeding">
  <div class="wrap grid2">
   <div>
    <h2>Seed vs. strength</h2>
@@ -260,7 +299,7 @@ code{font-size:14px;overflow-wrap:anywhere}
  </div>
 </section>
 
-<section class="band" id="rounds">
+<section class="band alt" id="rounds">
  <div class="wrap">
   <h2>Every round, both models</h2>
   <p class="mute">Chance to reach each round. Where the two models disagree, treat the gap as part of the uncertainty.</p>
@@ -268,7 +307,7 @@ code{font-size:14px;overflow-wrap:anywhere}
  </div>
 </section>
 
-<section class="band alt" id="record">
+<section class="band" id="record">
  <div class="wrap grid2">
   <div>
    <h2 id="rech">How often the model picks the winner</h2>
@@ -280,7 +319,7 @@ code{font-size:14px;overflow-wrap:anywhere}
  </div>
 </section>
 
-<footer class="band">
+<footer class="band alt">
  <div class="wrap">
   <p id="meta"></p>
   <ul>
@@ -650,7 +689,7 @@ if (!D) {
   }
 
   function renderAll() {
-    renderBanner(); fillFilters(); renderToggle(); renderHead(); renderOdds(); renderNotes(); renderBracket(); renderUpsets(); renderMatchups(); renderSeeding(); renderTable(); renderRecord(); renderMeta();
+    renderBanner(); fillFilters(); renderToggle(); renderHead(); renderOdds(); renderNotes(); renderBracket(); renderMine(); renderUpsets(); renderMatchups(); renderSeeding(); renderTable(); renderRecord(); renderMeta();
   }
 
   $("seg").addEventListener("click", e => {
@@ -742,7 +781,7 @@ if (!D) {
     const odds = teams.map((t, i) => ({model: kind, seed: i + 1, team: t, p_reach_quarterfinal: reached.quarterfinal[i] / n,
       p_reach_semifinal: reached.semifinal[i] / n, p_reach_final: reached.championship[i] / n, p_win_title: champ[i] / n}))
       .sort((x, y) => y.p_win_title - x.p_win_title);
-    return {odds, pairs};
+    return {odds, pairs, winners: W};
   }
   function applySwaps(swaps) {
     const sd = D.seeds.map(s => ({...s})), gm = D.games.map(g => ({...g})), desc = [], changed = new Set();
@@ -870,6 +909,172 @@ if (!D) {
     $("wi").addEventListener("click", e => { if (e.target.closest("[data-reset]")) backToReal(); });
   }
 
+  // ---------- Your bracket: picks saved in this browser, shareable by link ----------
+  const POINTS = {first_round: 1, quarterfinal: 2, semifinal: 4, championship: 8};
+  const MAX_POINTS = D.games.reduce((a, g) => a + POINTS[g.round], 0);
+  const KEY = `cfp-mybracket-${(D.games[0] || {}).date_et?.slice(0, 4) || "2026"}`;
+  const CODE = "123456789abc";
+  const realLocked = REAL.locked, gById = Object.fromEntries(D.games.map(g => [g.game_id, g]));
+  const seedTeam = Object.fromEntries(D.seeds.map(s => [s.seed, s.team])), teamSeed = Object.fromEntries(D.seeds.map(s => [s.team, s.seed]));
+  let mine = {picks: {}, auto: {}, model: null}, shared = null, canSave = true;
+
+  function slotTeam(slot, picks) { const [k, v] = slot.split(":"); return k === "seed" ? seedTeam[Number(v)] : (picks[v] || null); }
+  function sides(g, picks) { return [slotTeam(g.slot_a, picks), slotTeam(g.slot_b, picks)]; }
+  function prune(b) {  // drop picks whose team can no longer be in that game
+    for (const g of D.games) {
+      const t = b.picks[g.game_id];
+      if (t && !sides(g, b.picks).includes(t)) { delete b.picks[g.game_id]; delete b.auto[g.game_id]; }
+      if (!b.picks[g.game_id] && realLocked[g.game_id] && sides(g, b.picks).includes(realLocked[g.game_id])) {
+        b.picks[g.game_id] = realLocked[g.game_id]; b.auto[g.game_id] = true;  // decided before you picked: no points
+      }
+    }
+    return b;
+  }
+  function modelPicks(kind) {  // the favourite in every game, given the model's own earlier picks
+    const prob = probFn(kind), picks = {};
+    for (const g of D.games) {
+      const [a, b] = sides(g, picks);
+      picks[g.game_id] = prob(a, b, g.neutral_site ? 0 : 1, g.venue_lat, g.venue_lon) >= 0.5 ? a : b;
+    }
+    return picks;
+  }
+  const encode = picks => D.games.map(g => picks[g.game_id] ? CODE[teamSeed[picks[g.game_id]] - 1] : "-").join("");
+  function decode(code) {
+    const picks = {};
+    D.games.forEach((g, i) => { const k = CODE.indexOf(code[i]); if (k >= 0 && seedTeam[k + 1]) picks[g.game_id] = seedTeam[k + 1]; });
+    return prune({picks, auto: {}, model: null});
+  }
+  function load() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(KEY) || "null");
+      if (raw && raw.picks) mine = prune({picks: raw.picks, auto: raw.auto || {}, model: raw.model || null});
+    } catch (e) { canSave = false; }
+    const h = location.hash.match(/^#picks-([0-9a-c-]+)$/);
+    if (h) shared = decode(h[1]);
+  }
+  function save() {
+    // the model's bracket is re-picked until the first game is decided, then frozen with yours
+    if (!mine.model || !Object.keys(realLocked).length) mine.model = MI.teams ? {elo: modelPicks("elo"), logreg: modelPicks("logreg")} : null;
+    try { localStorage.setItem(KEY, JSON.stringify({v: 1, picks: mine.picks, auto: mine.auto, model: mine.model, saved: new Date().toISOString()})); canSave = true; }
+    catch (e) { canSave = false; }
+  }
+  const winCol = g => WIN_COL[g.round];
+  const realBy = m => Object.fromEntries(D.odds.filter(r => r.model === m).map(r => [r.team, r]));
+  function grade(b, m) {  // points so far, expected points, and per-game status
+    const by = realBy(m);
+    let got = 0, exp = 0, maxLeft = 0, n = 0;
+    const st = {};
+    for (const g of D.games) {
+      const t = b.picks[g.game_id], pts = POINTS[g.round];
+      if (!t) { st[g.game_id] = "none"; continue; }
+      n++;
+      if (realLocked[g.game_id]) {
+        const ok = t === realLocked[g.game_id] && !b.auto[g.game_id];
+        st[g.game_id] = b.auto[g.game_id] ? "late" : (ok ? "ok" : "bad");
+        if (ok) { got += pts; exp += pts; }
+      } else {
+        const p = by[t] ? by[t][winCol(g)] : 0;
+        st[g.game_id] = p > 0 ? "open" : "dead";
+        exp += pts * p;
+        if (p > 0) maxLeft += pts;
+      }
+    }
+    return {got, exp, max: got + maxLeft, n, st};
+  }
+  function perfectChance(picks, m) {
+    if (Object.keys(picks).length < D.games.length) return null;
+    if (Object.entries(realLocked).some(([id, w]) => picks[id] !== w)) return 0;
+    const n = run.sims || 20000, sim = simBracket(D.seeds, D.games, m, n, (run.random_seed || 2026) + 7, realLocked);
+    const teams = [...D.seeds].sort((a, b) => a.seed - b.seed).map(s => s.team);
+    let hit = 0;
+    for (let s = 0; s < n; s++) if (D.games.every(g => teams[sim.winners[g.game_id][s]] === picks[g.game_id])) hit++;
+    return hit / n;
+  }
+  function renderMine() {
+    if (!MI.teams || run.scenario) return;
+    const b = shared || mine, ro = !!shared, by = realBy(model);
+    const st = grade(b, model).st;
+    const name = g => g.bowl || `First round, ${fmtDate(g.date_et)}`;
+    const cols = ["first_round", "quarterfinal", "semifinal", "championship"].map(rd => {
+      const gs = D.games.filter(g => g.round === rd).sort((x, y) => (gameOrder[x.game_id] ?? 0) - (gameOrder[y.game_id] ?? 0));
+      return `<div class="col"><h3>${ROUND_NAMES[rd]} <small class="mute">${POINTS[rd]} pt${POINTS[rd] > 1 ? "s" : ""}</small></h3><div class="cards">` + gs.map(g => {
+        const pair = sides(g, b.picks), pick = b.picks[g.game_id], done = realLocked[g.game_id];
+        const btn = (t, slot) => t
+          ? `<button type="button" class="pk" data-g="${esc(g.game_id)}" data-t="${esc(t)}" aria-pressed="${pick === t}"${ro ? " disabled" : ""}><span class="s">${teamSeed[t]}</span><span class="n">${esc(t)}</span><small>${done ? "" : pct(by[t] ? by[t][winCol(g)] : 0)}</small></button>`
+          : `<button type="button" class="pk tbd" disabled><span></span><span class="n">Winner of ${esc(name(gById[slot.slice(7)]))}</span><small></small></button>`;
+        const s = st[g.game_id];
+        const res = done ? `<div class="res ${s === "ok" ? "ok" : s === "bad" ? "bad" : ""}">${s === "ok" ? `Right: +${POINTS[g.round]}` : s === "bad" ? `Wrong: ${esc(done)} won` : s === "late" ? `${esc(done)} won (picked after the result, no points)` : `${esc(done)} won`}</div>`
+          : s === "dead" ? `<div class="res bad">Your pick is already out</div>` : "";
+        return `<article class="gm"><header><b>${esc(name(g))}</b>${esc(fmtDate(g.date_et))}</header>${btn(pair[0], g.slot_a)}${btn(pair[1], g.slot_b)}${res}</article>`;
+      }).join("") + `</div></div>`;
+    });
+    $("mybrk").innerHTML = cols.join("");
+    // scoreboard
+    const you = grade(b, model), mp = (b.model || mine.model || {})[model] || modelPicks(model);
+    const them = grade({picks: mp, auto: {}}, model), anyDone = Object.keys(realLocked).length > 0;
+    const champ = b.picks[(D.games.find(g => g.round === "championship") || {}).game_id];
+    const agree = D.games.filter(g => b.picks[g.game_id] && b.picks[g.game_id] === mp[g.game_id]).length;
+    const perfect = perfectChance(b.picks, model);
+    $("myscore").innerHTML = `<h3>${ro ? "Shared bracket" : "Your bracket"}: ${you.n} of ${D.games.length} picks</h3>` +
+      `<div class="vs"><span></span><span>${ro ? "This bracket" : "You"}</span><span>Model</span>` +
+      (anyDone ? `<span>Points so far</span><b>${you.got}</b><b>${them.got}</b>` : "") +
+      `<span>Expected points</span><b>${you.exp.toFixed(1)}</b><b>${them.exp.toFixed(1)}</b>` +
+      `<span>Best possible</span><b>${you.max}</b><b>${them.max}</b></div>` +
+      `<p class="mute" style="font-size:14px">Out of ${MAX_POINTS}: ${Object.entries(POINTS).map(([r, p]) => `${ROUND_NAMES[r].toLowerCase()} ${p}`).join(", ")} per correct pick. Expected points use the ${esc(NAMES[model] || model)} model's odds.</p>` +
+      (champ ? `<p>Champion pick: <b>${esc(champ)}</b>, with a ${pct(by[champ]?.p_win_title)} title chance.</p>` : "") +
+      (you.n ? `<p>You agree with the model on ${agree} of ${you.n} picks.</p>` : "") +
+      (perfect != null ? `<p>Chance every pick is right: <b>${perfect > 0 ? (perfect < 0.001 ? "under 1 in 1,000" : `about 1 in ${Math.round(1 / perfect).toLocaleString("en-US")}`) : "0 (a pick is already wrong)"}</b>.</p>` : "");
+    // differences
+    const diffs = D.games.filter(g => b.picks[g.game_id] && mp[g.game_id] && b.picks[g.game_id] !== mp[g.game_id]);
+    $("mydiff").innerHTML = diffs.length ? `<div class="scroll"><table class="up"><thead><tr><th class="l">Game</th><th class="l">${ro ? "This bracket" : "You"}</th><th>Chance</th><th class="l">Model</th><th>Chance</th></tr></thead><tbody>` +
+      diffs.map(g => { const a = b.picks[g.game_id], m2 = mp[g.game_id];
+        return `<tr><td class="l">${esc(name(g))}</td><td class="l">${teamSeed[a]} ${esc(a)}</td><td>${pct(by[a]?.[winCol(g)])}</td><td class="l">${teamSeed[m2]} ${esc(m2)}</td><td>${pct(by[m2]?.[winCol(g)])}</td></tr>`; }).join("") +
+      `</tbody></table></div><p class="mute" style="font-size:14px">Chance = the model's chance that team wins that game, counting the games it must win to get there.</p>`
+      : `<p class="mute">${you.n ? "None so far: your picks match the model's." : "Make some picks to compare."}</p>`;
+    $("mysub").textContent = ro ? "You're viewing a bracket someone shared. It isn't saved unless you choose Save as my bracket."
+      : `Click a winner for every game. Your picks are saved in this browser${canSave ? "" : " (this browser isn't saving data, so use Copy link)"}; use Copy link to open them on another device or share them.`;
+    $("myfill").textContent = ro ? "Save as my bracket" : "Fill the rest with the model's picks";
+    $("mycopy").textContent = ro ? "Back to my bracket" : "Copy link";
+    $("myclear").hidden = ro;
+  }
+  function setupMine() {
+    if (!MI.teams || !MI.teams.length || run.scenario) return;
+    $("mine").hidden = false;
+    load();
+    $("mybrk").addEventListener("click", e => {
+      const btn = e.target.closest(".pk[data-t]");
+      if (!btn || shared) return;
+      const id = btn.dataset.g, t = btn.dataset.t;
+      if (mine.picks[id] === t) return;
+      mine.picks[id] = t;
+      if (realLocked[id]) mine.auto[id] = true; else delete mine.auto[id];
+      prune(mine); save(); renderMine();
+      const again = $("mybrk").querySelector(`.pk[data-g="${CSS.escape(id)}"][data-t="${CSS.escape(t)}"]`);
+      if (again) again.focus();
+    });
+    $("myfill").addEventListener("click", () => {
+      if (shared) { mine = shared; shared = null; history.replaceState(null, "", location.pathname + location.search); save(); $("mystatus").textContent = "Saved as your bracket."; renderMine(); return; }
+      const mp = modelPicks(model);
+      for (const g of D.games) if (!mine.picks[g.game_id] && sides(g, mine.picks).includes(mp[g.game_id])) {
+        mine.picks[g.game_id] = mp[g.game_id]; if (realLocked[g.game_id]) mine.auto[g.game_id] = true;
+      }
+      prune(mine); save(); renderMine(); $("mystatus").textContent = "Filled the empty games with the model's favourites.";
+    });
+    $("mycopy").addEventListener("click", async () => {
+      if (shared) { shared = null; history.replaceState(null, "", location.pathname + location.search); $("mystatus").textContent = ""; renderMine(); return; }
+      const url = location.href.split("#")[0] + "#picks-" + encode(mine.picks);
+      $("mylink").value = url;
+      try { await navigator.clipboard.writeText(url); $("mystatus").textContent = "Link copied. Opening it shows this bracket on any device."; $("mylink").hidden = true; }
+      catch (e) { $("mylink").hidden = false; $("mylink").select(); $("mystatus").textContent = "Copy this link:"; }
+    });
+    let armed = false;
+    $("myclear").addEventListener("click", () => {
+      if (!armed) { armed = true; $("myclear").textContent = "Click again to clear"; setTimeout(() => { armed = false; $("myclear").textContent = "Clear"; }, 4000); return; }
+      armed = false; mine = prune({picks: {}, auto: {}, model: null}); save(); renderMine(); $("mystatus").textContent = "Cleared.";
+    });
+    window.addEventListener("hashchange", () => { const h = location.hash.match(/^#picks-([0-9a-c-]+)$/); shared = h ? decode(h[1]) : null; renderMine(); });
+  }
+
   const tip = $("tip");
   function showTip(row, cx, cy) {
     const seed = Number(row.dataset.seed);
@@ -888,6 +1093,7 @@ if (!D) {
   $("orows").addEventListener("focusout", () => { tip.style.display = "none"; });
 
   setupWhatIf();
+  setupMine();
   renderAll();
 }
 }
