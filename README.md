@@ -9,9 +9,10 @@ A command-line project that:
 
 Built with pandas, NumPy, scikit-learn and requests.
 
-> **Status:** so far the project has only run on **synthetic fixture data**, because no API key was available.
-> Every number under `outputs/fixture/` is made up and only shows that the code runs.
-> Real results go to `outputs/real/` once you run with a key.
+> **Status:** the [live page](https://abyskeee.github.io/cfp-predictor/) runs on **real CollegeFootballData.com data**.
+> GitHub Actions reruns the full pipeline every 6 hours using the `CFBD_API_KEY` repository secret (see *Web page* below).
+> Fixture mode (`--fixtures`) still exists for tests and for trying the code without a key. Its outputs go to
+> `outputs/fixture/`, and every number there is made up.
 
 ---
 
