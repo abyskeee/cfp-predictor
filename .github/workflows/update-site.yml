@@ -22,6 +22,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      stamp: ${{ steps.stamp.outputs.stamp }}
     steps:
       - uses: actions/checkout@v7
 
@@ -56,6 +58,11 @@ jobs:
           path: data/cache
           key: cfbd-${{ github.run_id }}-${{ github.run_attempt }}
 
+      # The page embeds this build time; the health check looks for it on the live site.
+      - name: Note this build's timestamp
+        id: stamp
+        run: echo "stamp=$(python -c 'import json; print(json.load(open("outputs/real/simulation_info.json"))["generated_utc"])')" >> "$GITHUB_OUTPUT"
+
       - uses: actions/configure-pages@v6
 
       - uses: actions/upload-pages-artifact@v5
@@ -71,3 +78,21 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+      # Fails the run (and GitHub emails you) if the live page is down or still shows an old build.
+      - name: Check the live site
+        env:
+          URL: ${{ steps.deployment.outputs.page_url }}
+          STAMP: ${{ needs.build.outputs.stamp }}
+        run: |
+          for i in $(seq 1 20); do
+            code=$(curl -s -o page.html -w '%{http_code}' -H 'Cache-Control: no-cache' "$URL?check=$GITHUB_RUN_ID-$i")
+            if [ "$code" = 200 ] && grep -qF "\"generated_utc\": \"$STAMP\"" page.html; then
+              echo "Live site is up and shows this build ($STAMP)."
+              exit 0
+            fi
+            echo "Attempt $i: HTTP $code, waiting for the new page..."
+            sleep 30
+          done
+          echo "::error::The live site at $URL is down (last HTTP $code) or not showing this build ($STAMP). Check Settings > Pages."
+          exit 1
