@@ -70,6 +70,7 @@ def site_data(out_dir, fixtures=False, backtest_dir=None):
         "comparison": _records(f("comparison.csv")),
         "model_inputs": _json(f("model_inputs.json")),
         "season_upsets": season_upsets(b("backtest_predictions.csv")),
+        "presets": _json(config.BRACKET_DIR / "whatif_presets.json") or [],
     }
 
 

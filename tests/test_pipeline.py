@@ -277,3 +277,17 @@ def test_pregame_odds_for_finished_playoff_games(games):
     want_elo = g["elo_prob_home"] if g["home_win"] else 1 - g["elo_prob_home"]
     assert abs(ch["elo"] - want_elo) < 1e-4 and 0 < ch["logreg"] < 1
     assert "pregame_winner_chance" not in detail["R1_8v9"]  # hand-entered: nothing to look up
+
+
+def test_whatif_presets_are_valid():
+    import json
+    path = config.BRACKET_DIR / "whatif_presets.json"
+    if not path.exists():
+        return
+    presets = json.loads(path.read_text())
+    seeds, _ = load_bracket()
+    for p in presets:
+        assert {"label", "team", "points"} <= p.keys()
+        assert p["team"] in set(seeds["team"]), f"preset team {p['team']} is not in the bracket"
+        assert isinstance(p["points"], (int, float)) and 0 < abs(p["points"]) <= 400
+        assert p.get("source", "https://").startswith("https://")

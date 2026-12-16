@@ -65,11 +65,17 @@ The model's bracket is re-picked until the first game is decided, then saved alo
 
 ## What-if brackets
 
-**On the web page:** the "What if a different team were in?" section lets anyone pick a playoff spot and type any FBS team
+**On the web page:** the "What if…?" section lets anyone pick a playoff spot and type any FBS team
 (or a playoff team, to make two teams trade seeds). The browser then simulates the real and what-if brackets with the
 same random numbers and switches the whole page to the what-if bracket, with a "Back to real bracket" button.
 It uses `model_inputs.json`, which each run exports: every FBS team's rating, recent scoring, campus and record,
 plus the logistic regression's weights. A test checks that this reproduces the Python model's probabilities.
+
+**Strength adjustments (web page only):** the same section can raise or lower a team's rating for news the model
+can't see, such as an injured or ineligible player. Rating points feed both models; −100 takes a team from 50% to
+about 36% in an even game. One-click presets live in `data/bracket_2026/whatif_presets.json`
+(`label`, `team`, `points`, and optional `reason`, `note`, `source`); edit or empty that file and rerun
+`python -m cfp site`. The main forecast never uses these adjustments.
 
 **From the command line** (also writes CSVs and a separate what-if page):
 

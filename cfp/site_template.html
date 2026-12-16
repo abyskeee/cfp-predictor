@@ -135,6 +135,10 @@ input:focus-visible,.btn:focus-visible,.wirm:focus-visible,.wireset:focus-visibl
 .btn.ghost{background:transparent;color:var(--g)}
 .btn:disabled{opacity:.6;cursor:progress}
 #wistatus{min-height:1.5em;margin-top:10px}
+.adjh{margin:22px 0 4px}
+#adjpre{margin:0 0 12px}
+#adjpre:empty{display:none}
+.adjrow{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 44px}
 #wistatus.err{color:var(--warnk);font-weight:600}
 .wireset{font:600 15px Barlow,sans-serif;margin-left:10px;min-height:36px;padding:0 12px;border-radius:6px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer}
 #wiresult table{font-size:14px;margin-top:6px}
@@ -219,10 +223,14 @@ code{font-size:14px;overflow-wrap:anywhere}
 <section class="band alt" id="whatif" hidden>
  <div class="wrap grid2">
   <div>
-   <h2>What if a different team were in?</h2>
-   <p class="mute">Put any FBS team into a playoff spot, or pick a playoff team to make two teams trade seeds. The whole page then switches to the what-if bracket. A new 5–8 seed hosts its first-round game at its own stadium.</p>
+   <h2>What if…?</h2>
+   <p class="mute">Put any FBS team into a playoff spot, pick a playoff team to make two teams trade seeds, or adjust a team's strength. The whole page then switches to the what-if bracket. A new 5–8 seed hosts its first-round game at its own stadium.</p>
    <div id="wirows"></div>
-   <div class="wibtns"><button type="button" class="btn" id="wigo">Run what-if</button><button type="button" class="btn ghost" id="wiadd">Add another swap</button><button type="button" class="btn ghost" id="wiback" hidden>Back to real bracket</button></div>
+   <h3 class="adjh">Adjust a team's strength</h3>
+   <p class="mute">For news the model can't see, like an injured or ineligible player: it only knows game results. Rating points work in both models; −100 takes a team from a 50% chance in an even game to about 36%.</p>
+   <div class="wibtns" id="adjpre"></div>
+   <div id="adjrows"></div>
+   <div class="wibtns"><button type="button" class="btn" id="wigo">Run what-if</button><button type="button" class="btn ghost" id="wiadd">Add another swap</button><button type="button" class="btn ghost" id="adjadd">Add a strength adjustment</button><button type="button" class="btn ghost" id="wiback" hidden>Back to real bracket</button></div>
    <p id="wistatus" role="status"></p>
   </div>
   <aside><div class="note" id="wiresult"><h3>How it works</h3><p>Your browser plays out the real bracket and your what-if bracket the same number of times as the main simulation, with the same random numbers, so the difference between them comes from the swap, not luck.</p><p class="mute">It uses the same two models, with each team's current rating, recent scoring and campus location.</p></div></aside>
@@ -727,15 +735,15 @@ if (!D) {
   }
   const sig = z => 1 / (1 + Math.exp(-z));
   function shrinkP(p, a) { p = Math.min(1 - 1e-6, Math.max(1e-6, p)); return sig(a * Math.log(p / (1 - p))); }
-  function probFn(kind) {
+  function probFn(kind, adj = {}) {  // adj: extra rating points per team, from the what-if tool
     const lr = MI.logreg, a = (MI.shrink || {})[kind] ?? 1;
     return (A, B, aHome, vlat, vlon) => {
-      const x = TI[A], y = TI[B];
+      const x = TI[A], y = TI[B], d = x.elo + (adj[A] || 0) - y.elo - (adj[B] || 0);
       let p;
       if (kind === "elo") {
-        p = 1 / (1 + Math.pow(10, -(x.elo - y.elo + MI.elo_hfa * aHome) / 400));
+        p = 1 / (1 + Math.pow(10, -(d + MI.elo_hfa * aHome) / 400));
       } else {
-        const f = {elo_diff: x.elo - y.elo, is_home: aHome, travel_diff_1000km: (hav(y.lat, y.lon, vlat, vlon) - hav(x.lat, x.lon, vlat, vlon)) / 1000,
+        const f = {elo_diff: d, is_home: aHome, travel_diff_1000km: (hav(y.lat, y.lon, vlat, vlon) - hav(x.lat, x.lon, vlat, vlon)) / 1000,
           roll_pf_diff: x.pf - y.pf, roll_pa_diff: x.pa - y.pa};
         let z = 0;
         lr.features.forEach((name, i) => { z += lr.coef[i] * f[name] / lr.scale[i]; });
@@ -747,9 +755,9 @@ if (!D) {
   function rng(a) {
     return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   }
-  function simBracket(seedRows, gameRows, kind, n, rngSeed, done) {
+  function simBracket(seedRows, gameRows, kind, n, rngSeed, done, adj = {}) {
     const teams = [...seedRows].sort((a, b) => a.seed - b.seed).map(s => s.team), N = teams.length;
-    const prob = probFn(kind), rnd = rng(rngSeed), W = {}, pairs = [];
+    const prob = probFn(kind, adj), rnd = rng(rngSeed), W = {}, pairs = [];
     const reached = {quarterfinal: new Float64Array(N), semifinal: new Float64Array(N), championship: new Float64Array(N)};
     const side = slot => { const [k, v] = slot.split(":"); return k === "seed" ? new Int8Array(n).fill(Number(v) - 1) : W[v]; };
     let finalId = null;
@@ -834,20 +842,49 @@ if (!D) {
       `<label for="win${i}">Put in<input id="win${i}" class="winew" list="fbsteams" placeholder="Any FBS team, e.g. USC" autocomplete="off"></label>` +
       `<button type="button" class="wirm" aria-label="Remove this swap">×</button></div>`;
   }
+  const PRESETS = (D.presets || []).filter(p => TI[p.team] && D.seeds.some(s => s.team === p.team));
+  const signed = v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v);
+  function adjRow(team = "", points = -100, preset = null) {
+    const i = $("adjrows").children.length + 1;
+    return `<div class="wirow adjrow"${preset != null ? ` data-preset="${preset}"` : ""}><label for="adt${i}">Team<input id="adt${i}" class="adjteam" list="fbsteams" placeholder="e.g. Texas Tech" autocomplete="off" value="${esc(team)}"></label>` +
+      `<label for="adp${i}">Rating points<input id="adp${i}" class="adjpts" type="number" inputmode="numeric" step="25" min="-400" max="400" value="${points}"></label>` +
+      `<button type="button" class="wirm" aria-label="Remove this adjustment">×</button></div>`;
+  }
+  function usePreset(k) {
+    const p = PRESETS[k];
+    const row = [...document.querySelectorAll(".adjrow")].find(r => r.querySelector(".adjteam").value.trim() === p.team || !r.querySelector(".adjteam").value.trim());
+    if (row) row.remove();
+    $("adjrows").insertAdjacentHTML("beforeend", adjRow(p.team, p.points, k));
+    runWhatIf();
+  }
   function setStatus(msg, err) { $("wistatus").textContent = msg; $("wistatus").className = err ? "err" : "mute"; }
   function runWhatIf() {
-    const rows = [...document.querySelectorAll(".wirow")];
     const swaps = [];
-    for (const r of rows) {
+    for (const r of document.querySelectorAll(".wirow:not(.adjrow)")) {
       const seed = Number(r.querySelector(".wispot").value), text = r.querySelector(".winew").value;
-      if (!text.trim() && rows.length > 1) continue;
+      if (!text.trim()) continue;
       const m = matchTeam(text);
       if (m.err) { setStatus(m.err, true); r.querySelector(".winew").focus(); return; }
       swaps.push({seed, team: m.team});
     }
     if (new Set(swaps.map(x => x.team)).size !== swaps.length) { setStatus("Each team can only be put in once.", true); return; }
-    const sc = applySwaps(swaps);
-    if (!sc.desc.length) { setStatus("That team is already in that spot, so nothing changes.", true); return; }
+    const sc = applySwaps(swaps), adj = {}, notes = [];
+    for (const r of document.querySelectorAll(".adjrow")) {
+      const text = r.querySelector(".adjteam").value, box = r.querySelector(".adjpts"), pts = Number(box.value);
+      if (!text.trim()) continue;
+      const m = matchTeam(text);
+      if (m.err) { setStatus(m.err, true); r.querySelector(".adjteam").focus(); return; }
+      if (!box.value.trim() || !Number.isFinite(pts) || Math.abs(pts) > 400) { setStatus("Rating points must be a number from −400 to 400.", true); box.focus(); return; }
+      if (!sc.seeds.some(s => s.team === m.team)) { setStatus(`${m.team} isn't in the bracket, so adjusting it changes nothing.`, true); r.querySelector(".adjteam").focus(); return; }
+      if (m.team in adj) { setStatus(`${m.team} is adjusted twice; use one row per team.`, true); return; }
+      if (!pts) continue;
+      adj[m.team] = pts;
+      const p = PRESETS[r.dataset.preset];
+      const why = p && p.team === m.team && p.points === pts ? p : null;
+      sc.desc.push(`${m.team}'s rating ${pts < 0 ? "lowered" : "raised"} by ${Math.abs(pts)} points` + (why && why.reason ? ` (${why.reason})` : ""));
+      if (why) notes.push(why);
+    }
+    if (!sc.desc.length) { setStatus(swaps.length ? "That team is already in that spot, so nothing changes." : "Type a team to put in, or a team to adjust.", true); return; }
     $("wigo").disabled = true; setStatus("Simulating…");
     setTimeout(() => {
       const t0 = performance.now(), n = run.sims || 20000, base = run.random_seed || 2026;
@@ -857,7 +894,7 @@ if (!D) {
       let odds = [], pairs = [], comparison = [];
       models.forEach((kind, k) => {
         const real = simBracket(D.seeds, D.games, kind, n, base + k, REAL.locked);
-        const what = simBracket(sc.seeds, sc.games, kind, n, base + k, kept);
+        const what = simBracket(sc.seeds, sc.games, kind, n, base + k, kept, adj);
         odds = odds.concat(what.odds); pairs = pairs.concat(what.pairs);
         const rb = Object.fromEntries(real.odds.map(r => [r.team, r])), wb = Object.fromEntries(what.odds.map(r => [r.team, r]));
         for (const t of new Set([...Object.keys(rb), ...Object.keys(wb)])) {
@@ -867,11 +904,11 @@ if (!D) {
             change_points: ((w ? w.p_win_title : 0) - (r ? r.p_win_title : 0)) * 100});
         }
       });
-      const ratings = sc.seeds.map(s => ({seed: s.seed, team: s.team, elo_now: TI[s.team].elo}));
+      const ratings = sc.seeds.map(s => ({seed: s.seed, team: s.team, elo_now: TI[s.team].elo + (adj[s.team] || 0)}));
       ratings.forEach(r => { r.elo_rank = 1 + ratings.filter(o => o.elo_now > r.elo_now).length; });
       setView({seeds: sc.seeds, games: sc.games, odds, matchups: pairs, ratings, locked: kept,
         detail: Object.fromEntries(Object.entries(REAL.detail).filter(([id]) => id in kept)),
-        comparison, scenario: {description: sc.desc}, sims: n, live: true});
+        comparison, scenario: {description: sc.desc, notes}, sims: n, live: true});
       renderAll();
       $("wigo").disabled = false; $("wiback").hidden = false;
       setStatus(`Done: ${(2 * models.length * n).toLocaleString("en-US")} simulated playoffs in ${((performance.now() - t0) / 1000).toFixed(1)} s. The whole page now shows the what-if bracket.`);
@@ -886,7 +923,9 @@ if (!D) {
     const rows = V.comparison.filter(c => c.model === model).sort((a, b) => Math.abs(b.change_points) - Math.abs(a.change_points)).slice(0, 6);
     $("wiresult").innerHTML = `<h3>Biggest changes in title odds</h3><div class="scroll"><table><thead><tr><th>Team</th><th>Real</th><th>What-if</th><th>Change</th></tr></thead><tbody>` +
       rows.map(c => `<tr><td>${esc(c.team)}</td><td>${c.real_seed == null ? "out" : pct(c.real_p_win_title)}</td><td>${c.whatif_seed == null ? "out" : pct(c.whatif_p_win_title)}</td><td>${(c.change_points >= 0 ? "+" : "−") + Math.abs(c.change_points).toFixed(1)} pts</td></tr>`).join("") +
-      `</tbody></table></div><p class="mute" style="margin-top:8px">${esc(NAMES[model] || model)}. "Real" here is the real bracket simulated in your browser, so it can differ from the main numbers by a few tenths of a point.</p>`;
+      `</tbody></table></div><p class="mute" style="margin-top:8px">${esc(NAMES[model] || model)}. "Real" here is the real bracket simulated in your browser, so it can differ from the main numbers by a few tenths of a point.</p>` +
+      (V.scenario.notes || []).map(p => `<p class="mute" style="margin-top:8px">${esc(p.note || "")}` +
+        (/^https:\/\//.test(p.source || "") ? ` <a href="${esc(p.source)}" rel="noopener">Source</a>` : "") + `</p>`).join("");
   }
   function backToReal() {
     setView(REAL); renderAll();
@@ -897,6 +936,11 @@ if (!D) {
     $("whatif").hidden = false;
     $("fbsteams").innerHTML = Object.keys(TI).sort().map(t => `<option value="${esc(t)}"></option>`).join("");
     $("wirows").innerHTML = wiRow(12);
+    $("adjpre").innerHTML = PRESETS.map((p, k) => `<button type="button" class="btn ghost" data-preset="${k}">Try: ${esc(p.label)} (${signed(p.points)})</button>`).join("");
+    $("adjpre").addEventListener("click", e => { const b = e.target.closest("[data-preset]"); if (b) usePreset(Number(b.dataset.preset)); });
+    $("adjadd").addEventListener("click", () => { $("adjrows").insertAdjacentHTML("beforeend", adjRow()); $("adjrows").lastElementChild.querySelector("input").focus(); });
+    $("adjrows").addEventListener("click", e => { const b = e.target.closest(".wirm"); if (b) b.closest(".adjrow").remove(); });
+    $("adjrows").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("input")) { e.preventDefault(); runWhatIf(); } });
     $("wiadd").addEventListener("click", () => { $("wirows").insertAdjacentHTML("beforeend", wiRow(1)); $("wirows").lastElementChild.querySelector("input").focus(); });
     $("wirows").addEventListener("click", e => {
       const b = e.target.closest(".wirm");
